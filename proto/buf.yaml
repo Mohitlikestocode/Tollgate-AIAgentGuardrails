@@ -1,0 +1,13 @@
+version: v2
+modules:
+  - path: .
+lint:
+  use:
+    - STANDARD
+  ignore_only:
+    # The spec names the stream message BundleUpdate on purpose (Part A section 6).
+    RPC_RESPONSE_STANDARD_NAME:
+      - tollgate/v1/stream.proto
+breaking:
+  use:
+    - FILE

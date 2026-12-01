@@ -1,0 +1,19 @@
+apiVersion: tollgate/v1
+kind: Guardrail
+metadata:
+  key: pii-outbound-email
+  project: support
+spec:
+  type: content_rule
+  appliesTo: { tools: ["email.send"], phase: request }
+  detectors: [email_address, phone_in, aadhaar, card_number]
+  action: redact
+  failureMode: closed          # closed = block if the check cannot run
+  rollout:
+    steps: [shadow, 1, 5, 25, 100]
+    minSamplesPerStep: 2000
+    minDurationPerStep: 30m
+    gates:
+      - { metric: block_rate_delta,     max: 0.02 }
+      - { metric: p99_latency_ms_delta, max: 2 }
+      - { metric: task_success_delta,   min: -0.01 }

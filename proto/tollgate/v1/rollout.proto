@@ -1,0 +1,39 @@
+syntax = "proto3";
+
+package tollgate.v1;
+
+// Phase 0 stub. TODO(phase-1): real fields. Names follow Part A section 6.
+
+service RolloutService {
+  rpc Start(StartRequest) returns (StartResponse);
+  rpc Advance(AdvanceRequest) returns (AdvanceResponse);
+  rpc Pause(PauseRequest) returns (PauseResponse);
+  rpc Resume(ResumeRequest) returns (ResumeResponse);
+  rpc Rollback(RollbackRequest) returns (RollbackResponse);
+  rpc Watch(WatchRequest) returns (stream WatchResponse);
+}
+
+message StartRequest {}
+
+message StartResponse {}
+
+message AdvanceRequest {}
+
+message AdvanceResponse {}
+
+message PauseRequest {}
+
+message PauseResponse {}
+
+message ResumeRequest {}
+
+message ResumeResponse {}
+
+message RollbackRequest {}
+
+message RollbackResponse {}
+
+message WatchRequest {}
+
+message WatchResponse {}
+

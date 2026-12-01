@@ -1,0 +1,13 @@
+syntax = "proto3";
+
+package tollgate.v1;
+
+// Phase 0 stub. TODO(phase-1): real fields. Names follow Part A section 6.
+
+service StreamService {
+  rpc Subscribe(SubscribeRequest) returns (stream BundleUpdate);
+}
+
+message SubscribeRequest {}
+
+message BundleUpdate {}

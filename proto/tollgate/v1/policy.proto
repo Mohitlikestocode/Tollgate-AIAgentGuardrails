@@ -1,0 +1,39 @@
+syntax = "proto3";
+
+package tollgate.v1;
+
+// Phase 0 stub. TODO(phase-1): real fields. Names follow Part A section 6.
+
+service PolicyService {
+  rpc CreateDraft(CreateDraftRequest) returns (CreateDraftResponse);
+  rpc Validate(ValidateRequest) returns (ValidateResponse);
+  rpc Publish(PublishRequest) returns (PublishResponse);
+  rpc GetVersion(GetVersionRequest) returns (GetVersionResponse);
+  rpc Diff(DiffRequest) returns (DiffResponse);
+  rpc List(ListRequest) returns (ListResponse);
+}
+
+message CreateDraftRequest {}
+
+message CreateDraftResponse {}
+
+message ValidateRequest {}
+
+message ValidateResponse {}
+
+message PublishRequest {}
+
+message PublishResponse {}
+
+message GetVersionRequest {}
+
+message GetVersionResponse {}
+
+message DiffRequest {}
+
+message DiffResponse {}
+
+message ListRequest {}
+
+message ListResponse {}
+

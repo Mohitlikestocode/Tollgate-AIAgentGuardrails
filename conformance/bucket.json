@@ -1,0 +1,49 @@
+{
+  "cases": [
+    {
+      "policy_key": "pii-outbound-email",
+      "agent_id": "agent-001",
+      "bucket": 8770
+    },
+    {
+      "policy_key": "pii-outbound-email",
+      "agent_id": "agent-002",
+      "bucket": 7481
+    },
+    {
+      "policy_key": "refund-limit",
+      "agent_id": "agent-001",
+      "bucket": 2724
+    },
+    {
+      "policy_key": "refund-limit",
+      "agent_id": "support-bot",
+      "bucket": 8903
+    },
+    {
+      "policy_key": "ab",
+      "agent_id": "c",
+      "bucket": 5165
+    },
+    {
+      "policy_key": "a",
+      "agent_id": "bc",
+      "bucket": 7297
+    },
+    {
+      "policy_key": "k",
+      "agent_id": "",
+      "bucket": 4421
+    },
+    {
+      "policy_key": "",
+      "agent_id": "agent",
+      "bucket": 9974
+    },
+    {
+      "policy_key": "unicode-key",
+      "agent_id": "agent-ü-日本",
+      "bucket": 2028
+    }
+  ]
+}

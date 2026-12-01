@@ -1,0 +1,14 @@
+syntax = "proto3";
+
+package tollgate.v1;
+
+// Phase 0 stub. TODO(phase-1): real fields. Names follow Part A section 6.
+
+service GuardService {
+  rpc Check(CheckRequest) returns (CheckResponse);
+}
+
+message CheckRequest {}
+
+message CheckResponse {}
+

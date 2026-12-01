@@ -1,0 +1,19 @@
+syntax = "proto3";
+
+package tollgate.v1;
+
+// Phase 0 stub. TODO(phase-1): real fields. Names follow Part A section 6.
+
+service DecisionService {
+  rpc Query(QueryRequest) returns (QueryResponse);
+  rpc Tail(TailRequest) returns (stream TailResponse);
+}
+
+message QueryRequest {}
+
+message QueryResponse {}
+
+message TailRequest {}
+
+message TailResponse {}
+

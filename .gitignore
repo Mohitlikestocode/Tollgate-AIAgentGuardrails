@@ -1,0 +1,17 @@
+.env
+*.pem
+*.log
+.DS_Store
+/bin/
+bin/
+obj/
+*.user
+__pycache__/
+.pytest_cache/
+.venv/
+*.pyc
+node_modules/
+dist/
+.terraform/
+*.tfstate*
+tollgate-handoff.zip
