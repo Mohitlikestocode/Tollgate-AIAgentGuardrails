@@ -191,6 +191,17 @@ func Verify(s *Signed, pub *ecdsa.PublicKey, o VerifyOpts) (*Bundle, error) {
 	return &b, nil
 }
 
+// KeyID is the first 8 bytes of the SHA-256 of the public key, in hex. It names a key
+// without carrying it.
+func KeyID(pub *ecdsa.PublicKey) string {
+	der, err := x509.MarshalPKIXPublicKey(pub)
+	if err != nil {
+		return ""
+	}
+	sum := sha256.Sum256(der)
+	return hex.EncodeToString(sum[:8])
+}
+
 // GenerateKey makes a new P-256 signing key.
 func GenerateKey() (*ecdsa.PrivateKey, error) {
 	return ecdsa.GenerateKey(elliptic.P256(), rand.Reader)

@@ -25,7 +25,7 @@ jobs:
     steps:
       - name: Create test role and database
         run: |
-          PGPASSWORD=postgres psql -h 127.0.0.1 -U postgres -c "CREATE ROLE tg_test LOGIN PASSWORD 'tg_test_pw' NOSUPERUSER NOBYPASSRLS CREATEDB" -c "CREATE DATABASE tollgate_test OWNER tg_test"
+          PGPASSWORD=postgres psql -h 127.0.0.1 -U postgres -c "CREATE ROLE tg_test LOGIN PASSWORD 'tg_test_pw' NOSUPERUSER NOBYPASSRLS CREATEDB" -c "CREATE DATABASE tollgate_test OWNER tg_test" -c "CREATE ROLE tg_relay NOLOGIN NOSUPERUSER NOBYPASSRLS" -c "CREATE ROLE tg_relay_test LOGIN PASSWORD 'tg_relay_test_pw' NOSUPERUSER NOBYPASSRLS IN ROLE tg_relay"
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:

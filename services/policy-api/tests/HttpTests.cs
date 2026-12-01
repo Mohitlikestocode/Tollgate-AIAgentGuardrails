@@ -21,6 +21,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         Environment.SetEnvironmentVariable("TG_DATABASE_URL", Environment.GetEnvironmentVariable("TG_TEST_DATABASE"));
         Environment.SetEnvironmentVariable("TG_ADMIN_TOKEN", token);
         Environment.SetEnvironmentVariable("TG_COMPILER_URL", "http://compiler.invalid");
+        Environment.SetEnvironmentVariable("TG_COMPILER_TOKEN", "compiler-token-compiler-token-0123456789");
     }
 
     protected override void ConfigureWebHost(Microsoft.AspNetCore.Hosting.IWebHostBuilder builder) =>
@@ -111,6 +112,80 @@ public class HttpTests : IClassFixture<ApiFactory>
 
         var other = await Send(Policy("http-" + Guid.NewGuid().ToString("N")[..8]));
         Assert.Equal((HttpStatusCode)422, other.StatusCode);
+    }
+
+    [NeedsDbFact]
+    public async Task PublishThenFetchTheBundle()
+    {
+        var c = _f.Authed();
+        var project = "pub" + Guid.NewGuid().ToString("N")[..8];
+        var spec = $"apiVersion: tollgate/v1\nkind: Guardrail\nmetadata: {{ key: r-{project}, project: {project} }}\nspec: {{ type: flag }}\n";
+        Assert.Equal(HttpStatusCode.NotFound, (await c.PostAsync($"/v1/projects/{project}/environments/prod/publish", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Created, (await c.PostAsync("/v1/policies", Body(spec))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await c.GetAsync($"/v1/projects/{project}/environments/prod/bundle")).StatusCode);
+
+        async Task<HttpResponseMessage> Publish(string? body = null)
+        {
+            var req = new HttpRequestMessage(HttpMethod.Post, $"/v1/projects/{project}/environments/prod/publish");
+            if (body is not null) req.Content = new StringContent(body, Encoding.UTF8, "application/json");
+            req.Headers.Add("Idempotency-Key", $"k-{project}-" + (body ?? "none"));
+            return await c.SendAsync(req);
+        }
+
+        var first = await Publish();
+        Assert.Equal(HttpStatusCode.Created, first.StatusCode);
+        var again = await Publish();                       // same key, same request: same answer, no new version
+        Assert.Equal(await first.Content.ReadAsStringAsync(), await again.Content.ReadAsStringAsync());
+        var enforce = await Publish($"{{\"enforce\":[\"r-{project}\"]}}");
+        Assert.Equal(2, (await enforce.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("version").GetInt64());
+
+        var bundle = await c.GetFromJsonAsync<JsonElement>($"/v1/projects/{project}/environments/prod/bundle");
+        Assert.Equal(2, bundle.GetProperty("version").GetInt64());
+        Assert.False(string.IsNullOrEmpty(bundle.GetProperty("signature").GetString()));
+
+        var unknown = await c.PostAsync($"/v1/projects/{project}/environments/prod/publish", new StringContent("{\"enforce\":[\"nope\"]}", Encoding.UTF8, "application/json"));
+        Assert.Equal(HttpStatusCode.BadRequest, unknown.StatusCode);
+        var notJson = await c.PostAsync($"/v1/projects/{project}/environments/prod/publish", new StringContent("{nope", Encoding.UTF8, "application/json"));
+        Assert.Equal(HttpStatusCode.BadRequest, notJson.StatusCode);
+    }
+
+    [NeedsDbFact]
+    public async Task ATypoInAPublishBodyIsAnErrorNotASilentNothing()
+    {
+        var c = _f.Authed();
+        var project = "typo" + Guid.NewGuid().ToString("N")[..8];
+        var spec = $"apiVersion: tollgate/v1\nkind: Guardrail\nmetadata: {{ key: r-{project}, project: {project} }}\nspec: {{ type: flag }}\n";
+        await c.PostAsync("/v1/policies", Body(spec));
+        foreach (var body in new[] { "{\"enforced\":[\"x\"]}", "{\"enforce\":\"x\"}", "{\"enforce\":[null]}", "[1]" })
+        {
+            var res = await c.PostAsync($"/v1/projects/{project}/environments/prod/publish", new StringContent(body, Encoding.UTF8, "application/json"));
+            Assert.Equal(HttpStatusCode.BadRequest, res.StatusCode);
+        }
+        Assert.Equal(HttpStatusCode.NotFound, (await c.GetAsync($"/v1/projects/{project}/environments/prod/bundle")).StatusCode); // nothing was published
+    }
+
+    [NeedsDbFact]
+    public async Task EmptyBodyAndEmptyObjectAreTheSameRequestForIdempotency()
+    {
+        var c = _f.Authed();
+        var project = "same" + Guid.NewGuid().ToString("N")[..8];
+        var spec = $"apiVersion: tollgate/v1\nkind: Guardrail\nmetadata: {{ key: r-{project}, project: {project} }}\nspec: {{ type: flag }}\n";
+        await c.PostAsync("/v1/policies", Body(spec));
+
+        async Task<HttpResponseMessage> Send(string? body)
+        {
+            var req = new HttpRequestMessage(HttpMethod.Post, $"/v1/projects/{project}/environments/prod/publish");
+            if (body is not null) req.Content = new StringContent(body, Encoding.UTF8, "application/json");
+            req.Headers.Add("Idempotency-Key", "same-key-" + project);
+            return await c.SendAsync(req);
+        }
+
+        var first = await Send(null);
+        var second = await Send("{ }");
+        var third = await Send("{\"enforce\":[],\"unenforce\":[]}");
+        Assert.Equal(HttpStatusCode.Created, first.StatusCode);
+        Assert.Equal(await first.Content.ReadAsStringAsync(), await second.Content.ReadAsStringAsync());
+        Assert.Equal(await first.Content.ReadAsStringAsync(), await third.Content.ReadAsStringAsync());
     }
 
     [NeedsDbFact]

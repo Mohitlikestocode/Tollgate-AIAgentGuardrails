@@ -19,11 +19,11 @@ Auth in Lite mode:
 Bundle signing:
 
 - Bundles are signed with ECDSA P-256, as SPEC section 5 says. This also works with Azure Key Vault.
-- Only the Go `compiler` signs and verifies. `policy-api` calls it over gRPC and never builds the signed bytes itself.
+- Only the Go `compiler` signs and verifies. `policy-api` calls it and never builds the signed bytes itself. The call is HTTP for now (ADR 0010) and moves to gRPC later.
 
 Scope note: signing is Phase 2 work in SPEC section 19. It is built early because the relay and SDK need a fixed wire format in Phase 1. Every signed bundle names its tenant, environment and key id, the signature covers a fixed prefix (`tollgate-bundle-v1`) so the key cannot be reused for anything else, and clients must check tenant, environment and a version newer than the one they hold.
 
-The admin token must be at least 32 characters. The server refuses to start without one.
+The admin token must be at least 32 characters. The server refuses to start without one. The compiler needs its own bearer token of the same length (ADR 0011), and every bundle carries the id of the key that signed it. Key rotation is TODO(phase-2).
 
 ## Trade-offs
 

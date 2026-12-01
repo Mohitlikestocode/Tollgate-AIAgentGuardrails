@@ -20,6 +20,10 @@ public static class Idempotency
 
         return await db.InTenantAsync(tenant, async conn =>
         {
+            // Keys are only useful for retries, so old ones are removed as we go.
+            await using (var purge = new NpgsqlCommand("DELETE FROM idempotency_keys WHERE created_at < now() - interval '24 hours'", conn))
+                await purge.ExecuteNonQueryAsync(ct);
+
             int claimed;
             await using (var ins = new NpgsqlCommand(
                 "INSERT INTO idempotency_keys (tenant_id, key, request_hash) VALUES (@t, @k, @h) ON CONFLICT DO NOTHING", conn))

@@ -83,3 +83,18 @@ public static class Migrator
         await cmd.ExecuteNonQueryAsync(ct);
     }
 }
+
+/// <summary>
+/// The relay role can read every tenant's keys and events. The role this service uses must never be
+/// able to become it, or a bug that runs attacker SQL would be a cross-tenant read. Tests may allow it.
+/// </summary>
+public static class RoleCheck
+{
+    public static async Task RefuseRelayMembershipAsync(NpgsqlDataSource source, bool allow, CancellationToken ct = default)
+    {
+        if (allow) return;
+        await using var cmd = source.CreateCommand("SELECT pg_has_role(current_user, 'tg_relay', 'MEMBER')");
+        if (await cmd.ExecuteScalarAsync(ct) is true)
+            throw new InvalidOperationException("The database role this service uses is a member of tg_relay. Use a different role: the relay role can read every tenant's data.");
+    }
+}

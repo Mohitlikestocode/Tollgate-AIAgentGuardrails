@@ -7,6 +7,9 @@
     <PackageReference Include="Npgsql" Version="9.0.2" />
   </ItemGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Tollgate.PolicyApi.Tests" />
+  </ItemGroup>
+  <ItemGroup>
     <EmbeddedResource Include="..\migrations\*.sql" LogicalName="migrations/%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

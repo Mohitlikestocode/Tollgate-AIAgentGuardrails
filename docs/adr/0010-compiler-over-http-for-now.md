@@ -21,6 +21,7 @@ Limits we chose, with the reason:
 ## Trade-offs
 
 - One parser for policies, so the control plane and every client agree on what a policy means.
+- The compiler requires a bearer token on `/v1/check` and `/v1/build`, because it signs whatever it is given (ADR 0011).
 - A network hop on every publish, and the compiler becomes a dependency of `policy-api`. If it is down, nothing is saved and the caller gets a clear 503.
 - Regexes are limited to the part of RE2 that Go and .NET treat the same way. Named groups, `\Q..\E` and `\p{..}` are refused for now.
 

@@ -2,10 +2,8 @@
 -- Forward only. Every table has tenant_id and row-level security (ADR 0007).
 -- Tables for rollouts, incidents and members arrive in later phases. TODO(phase-2).
 --
--- Cross-tenant readers: the relay must find an SDK key before it knows the tenant, and it
--- reads the outbox for every tenant. RLS hides those rows from a normal session, so they
--- need a narrow SECURITY DEFINER function or a dedicated role. TODO(phase-1): migration 0003,
--- before the relay is built. Also TODO(phase-2): a non-owner app role without TRUNCATE rights.
+-- Cross-tenant readers (the relay) get a narrow role in migration 0003.
+-- TODO(phase-2): a non-owner app role without TRUNCATE or trigger rights.
 
 CREATE TABLE tenants (
     id         uuid PRIMARY KEY,

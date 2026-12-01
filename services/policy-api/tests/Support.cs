@@ -22,6 +22,18 @@ public sealed class NeedsDbFact : FactAttribute
 public sealed class FakeCompiler : ICompiler
 {
     public int Calls;
+    public volatile bool FailBuild;
+
+    public Task<SignedBundle> BuildAsync(string bundleJson, CancellationToken ct = default)
+    {
+        if (FailBuild) throw new UserError("COMPILER_UNAVAILABLE", "signer is down", 503);
+        // The real signer stamps its key id into the bundle. The fake does the same.
+        var node = System.Text.Json.Nodes.JsonNode.Parse(bundleJson)!.AsObject();
+        node["keyId"] = "fake-key-id";
+        var bytes = System.Text.Encoding.UTF8.GetBytes(node.ToJsonString());
+        var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)).ToLowerInvariant();
+        return Task.FromResult(new SignedBundle(bytes, hash, "fake-signature"));
+    }
 
     public Task<CheckResult> CheckAsync(string yaml, CancellationToken ct = default)
     {
@@ -41,6 +53,10 @@ public sealed class DbFixture : IAsyncLifetime
     public Db? Db { get; private set; }
     public FakeCompiler Compiler { get; } = new();
     public PolicyStore? Store { get; private set; }
+    public Publisher? Publisher { get; private set; }
+    /// <summary>The same database as the relay's own login role, which belongs to tg_relay.</summary>
+    public NpgsqlDataSource? RelaySource { get; private set; }
+    public Db? RelayDb { get; private set; }
 
     public async Task InitializeAsync()
     {
@@ -50,11 +66,17 @@ public sealed class DbFixture : IAsyncLifetime
         await Migrator.RunAsync(Source);
         Db = new Db(Source);
         Store = new PolicyStore(Db, Compiler);
+        Publisher = new Publisher(Db, Compiler);
+
+        var relay = new NpgsqlConnectionStringBuilder(cs) { Username = "tg_relay_test", Password = "tg_relay_test_pw" };
+        RelaySource = NpgsqlDataSource.Create(relay.ConnectionString);
+        RelayDb = new Db(RelaySource);
     }
 
     public async Task DisposeAsync()
     {
         if (Source is not null) await Source.DisposeAsync();
+        if (RelaySource is not null) await RelaySource.DisposeAsync();
     }
 
     /// <summary>A new tenant, so tests never see each other's rows. The row is written as that tenant, as RLS requires.</summary>

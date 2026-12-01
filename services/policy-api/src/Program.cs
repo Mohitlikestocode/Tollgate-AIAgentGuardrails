@@ -14,6 +14,10 @@ if (string.IsNullOrWhiteSpace(adminToken) || adminToken.Length < 32)
     throw new InvalidOperationException("Set TG_ADMIN_TOKEN to a secret of at least 32 characters. Lite mode uses one admin token until login arrives in Phase 2.");
 var compilerUrl = builder.Configuration["TG_COMPILER_URL"]
     ?? throw new InvalidOperationException("Set TG_COMPILER_URL, for example http://127.0.0.1:8081.");
+// The compiler signs whatever it is asked to, so it only talks to callers that hold this token.
+var compilerToken = builder.Configuration["TG_COMPILER_TOKEN"];
+if (string.IsNullOrWhiteSpace(compilerToken) || compilerToken.Length < 32)
+    throw new InvalidOperationException("Set TG_COMPILER_TOKEN to the same secret the compiler uses, at least 32 characters.");
 
 const int MaxRequestBytes = 256 * 1024;
 
@@ -24,13 +28,16 @@ builder.Services.AddHttpClient<ICompiler, HttpCompiler>(c =>
 {
     c.BaseAddress = new Uri(compilerUrl);
     c.Timeout = TimeSpan.FromSeconds(10);
+    c.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", compilerToken);
 });
 builder.Services.AddSingleton<PolicyStore>();
+builder.Services.AddSingleton<Publisher>();
 builder.WebHost.ConfigureKestrel(k => k.Limits.MaxRequestBodySize = MaxRequestBytes);
 
 var app = builder.Build();
 
 await Migrator.RunAsync(dataSource);
+await RoleCheck.RefuseRelayMembershipAsync(dataSource, builder.Configuration["TG_ALLOW_RELAY_MEMBER"] == "1");
 
 // One error shape everywhere: code, message, request_id (SPEC section 6). Details is added when useful.
 static IResult Error(HttpContext ctx, int status, string code, string message, object? details = null) =>
@@ -87,25 +94,61 @@ v1.MapPost("/policies", async (HttpContext ctx, PolicyStore store, Db db, Cancel
     var check = await store.CheckAsync(spec, ct);
 
     var web = new JsonSerializerOptions(JsonSerializerDefaults.Web);
-    async Task<(int, string)> Write(NpgsqlConnection conn)
+    return await WriteOnce(ctx, db, raw, async conn =>
     {
         // TODO(phase-2): the author is the signed-in user once login exists.
         var version = await PolicyStore.CreateVersionAsync(conn, Db.DefaultTenant, spec, check, "admin", ct);
         return (version.Created ? 201 : 200, JsonSerializer.Serialize(version, web));
-    }
+    }, ct);
+});
 
+// Publish the latest version of every rule in a project to one environment as a signed bundle.
+// Body (optional): { "enforce": ["rule-key"], "unenforce": ["rule-key"] }. Rules start watched only (shadow).
+v1.MapPost("/projects/{project}/environments/{env}/publish", async (string project, string env, HttpContext ctx, Publisher publisher, Db db, CancellationToken ct) =>
+{
+    using var reader = new StreamReader(ctx.Request.Body, Encoding.UTF8);
+    var raw = await reader.ReadToEndAsync(ct);
+    // A misspelt field such as "enforced" must be an error, not a silent "enforce nothing".
+    var strict = new JsonSerializerOptions(JsonSerializerDefaults.Web) { UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Disallow };
+    PublishRequest req;
+    try
+    {
+        req = string.IsNullOrWhiteSpace(raw)
+            ? new PublishRequest(null, null)
+            : JsonSerializer.Deserialize<PublishRequest>(raw, strict) ?? throw new UserError("INVALID_REQUEST", "The request body must be a JSON object.");
+    }
+    catch (JsonException)
+    {
+        throw new UserError("INVALID_REQUEST", "The body must look like {\"enforce\": [\"rule-key\"], \"unenforce\": [\"rule-key\"]}, with no other fields.");
+    }
+    if ((req.Enforce ?? []).Concat(req.Unenforce ?? []).Any(k => k is null))
+        throw new UserError("INVALID_REQUEST", "Rule keys cannot be null.");
+    // The idempotency hash covers the meaning of the request, not its spelling: an empty body, {} and { } are the same.
+    var normalised = JsonSerializer.Serialize(new { enforce = (req.Enforce ?? []).Distinct().Order().ToArray(), unenforce = (req.Unenforce ?? []).Distinct().Order().ToArray() });
+    return await WriteOnce(ctx, db, normalised, conn => publisher.PublishAsync(conn, Db.DefaultTenant, project, env, req, "admin", ct), ct);
+});
+
+// The newest signed bundle, in the shape clients verify: bundle (base64), hash, signature.
+v1.MapGet("/projects/{project}/environments/{env}/bundle", async (string project, string env, HttpContext ctx, Publisher publisher, CancellationToken ct) =>
+    await publisher.LatestAsync(Db.DefaultTenant, project, env, ct) is { } b
+        ? Results.Ok(new { tenantId = b.TenantId, environmentId = b.EnvironmentId, version = b.Version, keyId = b.KeyId, hash = b.Hash, signature = b.Signature, bundle = b.Bundle, createdAt = b.CreatedAt })
+        : Error(ctx, 404, "NOT_FOUND", $"Nothing has been published to {project}/{env} yet."));
+
+// Runs a write once. With an Idempotency-Key, a retry gets the first answer back and the work is not repeated.
+// The hash covers method, path and body, so one key cannot be reused for a different request.
+static async Task<IResult> WriteOnce(HttpContext ctx, Db db, string rawBody, Func<NpgsqlConnection, Task<(int, string)>> write, CancellationToken ct)
+{
     var idem = ctx.Request.Headers["Idempotency-Key"].ToString();
     (int Status, string Body) result;
     if (idem.Length == 0)
-        result = await db.InTenantAsync(Db.DefaultTenant, Write, ct);
+        result = await db.InTenantAsync(Db.DefaultTenant, write, ct);
     else
     {
-        // The hash covers method, path and body, so a key cannot be reused for a different request.
-        var requestHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{ctx.Request.Method}\n{ctx.Request.Path}\n{raw}")));
-        result = await Idempotency.RunAsync(db, Db.DefaultTenant, idem, requestHash, Write, ct);
+        var requestHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"{ctx.Request.Method}\n{ctx.Request.Path}\n{rawBody}")));
+        result = await Idempotency.RunAsync(db, Db.DefaultTenant, idem, requestHash, write, ct);
     }
     return Results.Text(result.Body, "application/json", statusCode: result.Status);
-});
+}
 
 app.Run();
 
