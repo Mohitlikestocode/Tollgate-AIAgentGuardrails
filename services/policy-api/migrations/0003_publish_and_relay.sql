@@ -52,6 +52,8 @@ GRANT SELECT ON outbox TO tg_relay;
 GRANT UPDATE (published_at) ON outbox TO tg_relay;
 
 CREATE POLICY relay_read_keys ON sdk_keys FOR SELECT TO tg_relay USING (true);
+-- At start the relay lists every environment (id and tenant) to load each one's newest bundle.
+CREATE POLICY relay_read_environments ON environments FOR SELECT TO tg_relay USING (true);
 CREATE POLICY relay_read_outbox ON outbox FOR SELECT TO tg_relay USING (true);
 -- The relay may mark an event published, once. It may not unmark it or change anything else.
 CREATE POLICY relay_mark_outbox ON outbox FOR UPDATE TO tg_relay

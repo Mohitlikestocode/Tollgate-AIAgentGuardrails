@@ -316,6 +316,8 @@ public class RelayRoleTests(DbFixture fx) : IClassFixture<DbFixture>
             (await Count(c, $"SELECT count(DISTINCT tenant_id) FROM outbox WHERE tenant_id IN ('{a}','{b}')"),
              await Count(c, $"SELECT count(DISTINCT tenant_id) FROM sdk_keys WHERE tenant_id IN ('{a}','{b}')")));
         Assert.Equal((2L, 2L), seen);
+        var envs = await fx.RelayDb.InTenantAsync(Guid.NewGuid(), c => Count(c, $"SELECT count(DISTINCT tenant_id) FROM environments WHERE tenant_id IN ('{a}','{b}')"));
+        Assert.Equal(2, envs); // the relay can list every environment, to load their bundles at start
 
         foreach (var table in new[] { "guardrails", "guardrail_versions", "audit_log", "idempotency_keys", "environment_guardrails", "tenants" })
         {

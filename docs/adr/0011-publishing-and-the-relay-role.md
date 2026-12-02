@@ -19,7 +19,7 @@ A publish request can name rules to `enforce` (promote the latest version) or `u
 
 **Version numbers.** Each environment has a counter that is raised under a row lock, so publishes to one environment take turns. The lock is held while the signer answers. A lock wait of 3 seconds ends in a 409, and the signer has a 5 second deadline, so a slow signer cannot pile up requests. We chose these numbers as limits, not as measurements.
 
-**The relay role.** The relay must find an SDK key before it knows the tenant, and it reads events for every tenant. It logs in as a role that belongs to `tg_relay`. That role can read keys, bundles and events, and can mark an unpublished event as published once. It has no access to rules, audit or anything else. The app role is never a member of `tg_relay`, and `policy-api` refuses to start if it is.
+**The relay role.** The relay must find an SDK key before it knows the tenant, and it reads events for every tenant. It logs in as a role that belongs to `tg_relay`. That role can read keys, environments (to load their bundles at start), bundles and events, and can mark an unpublished event as published once. It has no access to rules, audit or anything else. The app role is never a member of `tg_relay`, and `policy-api` refuses to start if it is.
 
 This is a narrow door, not a tenant wall. A compromised relay can read every tenant's keys and, by setting the tenant itself, every tenant's bundles. We accept that because the relay already has to serve all tenants.
 

@@ -1,0 +1,73 @@
+// Command relay runs the Tollgate relay.
+//
+//	TG_RELAY_DATABASE_URL  required. Postgres URL that logs in as a member of tg_relay (ADR 0011).
+//	TG_RELAY_ADDR          listen address, default 127.0.0.1:8082. Set 0.0.0.0:8082 to accept outside clients.
+//	TG_RELAY_MAX_CONNS     connection limit, default 10000. It is a limit, not a measured capacity.
+package main
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"net/http"
+	"os"
+	"os/signal"
+	"strconv"
+	"syscall"
+	"time"
+
+	"github.com/tollgate/tollgate/services/relay"
+)
+
+func main() {
+	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
+	dsn := os.Getenv("TG_RELAY_DATABASE_URL")
+	if dsn == "" {
+		log.Error("set TG_RELAY_DATABASE_URL to a Postgres URL for the relay role")
+		os.Exit(1)
+	}
+	addr := env("TG_RELAY_ADDR", "127.0.0.1:8082")
+	maxConns, err := strconv.Atoi(env("TG_RELAY_MAX_CONNS", "10000"))
+	if err != nil || maxConns < 0 {
+		log.Error("TG_RELAY_MAX_CONNS must be a whole number, 0 or more")
+		os.Exit(1)
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	store, err := relay.NewPgStore(ctx, dsn, log)
+	if err != nil {
+		log.Error("cannot connect to the database", "err", err)
+		os.Exit(1)
+	}
+	defer store.Close()
+
+	hub := relay.NewHub(maxConns)
+	go relay.Sync(ctx, store, hub, 10*time.Second, log)
+
+	srv := &http.Server{
+		Addr:              addr,
+		Handler:           relay.NewServer(store, hub, relay.Config{Logger: log}).Handler(),
+		ReadHeaderTimeout: 5 * time.Second,
+		// No WriteTimeout: streams are long lived. Each write has its own deadline instead.
+	}
+	go func() {
+		<-ctx.Done()
+		shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = srv.Shutdown(shutdown)
+	}()
+	log.Info("relay listening", "addr", addr, "max_connections", maxConns)
+	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		log.Error("server stopped", "err", err)
+		os.Exit(1)
+	}
+}
+
+func env(k, def string) string {
+	if v := os.Getenv(k); v != "" {
+		return v
+	}
+	return def
+}

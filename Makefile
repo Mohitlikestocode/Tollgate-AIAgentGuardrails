@@ -30,7 +30,7 @@ up: ## Start Lite mode (Postgres only in Phase 0)
 down: ## Stop and remove everything, including data
 	$(COMPOSE) down -v --remove-orphans
 
-test: test-go test-dotnet test-python test-web ## Unit, conformance and component tests (run make up first)
+test: test-dotnet test-go test-python test-web ## Unit, conformance and component tests (run make up first; the .NET tests create the schema the relay tests use)
 	@echo 'All tests passed.'
 
 test-go:

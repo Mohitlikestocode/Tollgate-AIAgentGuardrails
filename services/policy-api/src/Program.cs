@@ -32,6 +32,7 @@ builder.Services.AddHttpClient<ICompiler, HttpCompiler>(c =>
 });
 builder.Services.AddSingleton<PolicyStore>();
 builder.Services.AddSingleton<Publisher>();
+builder.Services.AddSingleton<KeyStore>();
 builder.WebHost.ConfigureKestrel(k => k.Limits.MaxRequestBodySize = MaxRequestBytes);
 
 var app = builder.Build();
@@ -133,6 +134,29 @@ v1.MapGet("/projects/{project}/environments/{env}/bundle", async (string project
     await publisher.LatestAsync(Db.DefaultTenant, project, env, ct) is { } b
         ? Results.Ok(new { tenantId = b.TenantId, environmentId = b.EnvironmentId, version = b.Version, keyId = b.KeyId, hash = b.Hash, signature = b.Signature, bundle = b.Bundle, createdAt = b.CreatedAt })
         : Error(ctx, 404, "NOT_FOUND", $"Nothing has been published to {project}/{env} yet."));
+
+// SDK keys. The secret is in the answer to create and never again. Creating a key is not idempotent on purpose:
+// replaying a saved answer would mean keeping the secret in the database. A retry makes a second key; revoke the extra one.
+v1.MapPost("/projects/{project}/environments/{env}/keys", async (string project, string env, HttpContext ctx, KeyStore keys, CancellationToken ct) =>
+{
+    using var reader = new StreamReader(ctx.Request.Body, Encoding.UTF8);
+    var raw = await reader.ReadToEndAsync(ct);
+    string? name;
+    try { name = JsonDocument.Parse(raw).RootElement.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String ? n.GetString() : null; }
+    catch (JsonException) { name = null; }
+    if (name is null) throw new UserError("INVALID_REQUEST", "Send a JSON body like {\"name\": \"checkout-gateway\"}.");
+    var created = await keys.CreateAsync(Db.DefaultTenant, project, env, name, "admin", ct);
+    ctx.Response.Headers.CacheControl = "no-store";
+    return Results.Json(created, new JsonSerializerOptions(JsonSerializerDefaults.Web), statusCode: 201);
+});
+
+v1.MapGet("/projects/{project}/environments/{env}/keys", async (string project, string env, KeyStore keys, CancellationToken ct) =>
+    Results.Ok(new { items = await keys.ListAsync(Db.DefaultTenant, project, env, ct) }));
+
+v1.MapPost("/keys/{id:guid}/revoke", async (Guid id, HttpContext ctx, KeyStore keys, CancellationToken ct) =>
+    await keys.RevokeAsync(Db.DefaultTenant, id, "admin", ct)
+        ? Results.NoContent()
+        : Error(ctx, 404, "NOT_FOUND", "There is no such key."));
 
 // Runs a write once. With an Idempotency-Key, a retry gets the first answer back and the work is not repeated.
 // The hash covers method, path and body, so one key cannot be reused for a different request.
