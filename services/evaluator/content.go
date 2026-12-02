@@ -440,7 +440,7 @@ func (e *Evaluator) classifierRule(spec compiler.Spec, c Call, res *Result) (out
 	}
 	// Look at everything the call carries: arguments (or a structured tool result held in Args) and the result text.
 	text := strings.TrimSpace(allStrings(res.Args) + "\n" + res.Result)
-	score, err := e.Classifier.Score(text)
+	score, err := e.Classifier.Score(spec.Model, text)
 	if err != nil {
 		return outcome{}, err
 	}

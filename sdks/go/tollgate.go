@@ -44,6 +44,9 @@ type Options struct {
 	// fresh client takes whatever validly signed bundle it is given first, including an old and weaker one.
 	// Raise it when you retire old bundles. 0 means no floor.
 	MinVersion uint64
+	// Classifier scores text for classifier rules (see evaluator.NewHTTPClassifier). Nil means classifier rules follow
+	// their failure mode.
+	Classifier evaluator.Classifier
 	// CachePath is where the last good bundle is kept so a restart works with the relay down.
 	// Empty means no cache.
 	CachePath string
@@ -113,6 +116,7 @@ func New(o Options) (*Client, error) {
 		o.BackoffMax = 30 * time.Second
 	}
 	c := &Client{opts: o, pub: pub, keyID: compiler.KeyID(pub), log: o.Logger, eval: evaluator.New(nil)}
+	c.eval.Classifier = o.Classifier
 	c.loadCache()
 	return c, nil
 }

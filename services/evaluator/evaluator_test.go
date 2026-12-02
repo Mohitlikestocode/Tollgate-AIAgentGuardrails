@@ -323,7 +323,7 @@ type fakeClassifier struct {
 	err   error
 }
 
-func (f fakeClassifier) Score(string) (float64, error) { return f.score, f.err }
+func (f fakeClassifier) Score(string, string) (float64, error) { return f.score, f.err }
 
 func TestClassifierRule(t *testing.T) {
 	spec := compiler.Spec{Type: compiler.TypeClassifierRule, Model: "m", Threshold: 0.8, AppliesTo: applies2("*", "response"), FailureMode: "closed"}
@@ -383,5 +383,26 @@ func TestEveryDecisionCarriesALatency(t *testing.T) {
 	}
 	if !strings.Contains(fmt.Sprint(r.Decisions[0]), "p") {
 		t.Fatal("decision names its rule")
+	}
+}
+
+type recordingClassifier struct{ models *[]string }
+
+func (r recordingClassifier) Score(model, _ string) (float64, error) {
+	*r.models = append(*r.models, model)
+	return 0.1, nil
+}
+
+func TestClassifierRuleSendsItsOwnModelVersion(t *testing.T) {
+	var seen []string
+	e := New(nil)
+	e.Classifier = recordingClassifier{&seen}
+	c := Call{AgentID: "a", Tool: "web.fetch", Phase: "response", Result: "hello"}
+	for _, m := range []string{"tollgate-injection@v1", "tollgate-injection@v2"} {
+		spec := compiler.Spec{Type: compiler.TypeClassifierRule, Model: m, Threshold: 0.5, AppliesTo: applies2("*", "response"), FailureMode: "closed"}
+		e.Evaluate(bundle(enforce("inj", spec)), c)
+	}
+	if len(seen) != 2 || seen[0] != "tollgate-injection@v1" || seen[1] != "tollgate-injection@v2" {
+		t.Fatalf("a rule must ask for exactly the model version it names: %v", seen)
 	}
 }

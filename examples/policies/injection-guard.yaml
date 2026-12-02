@@ -1,0 +1,17 @@
+apiVersion: tollgate/v1
+kind: Guardrail
+metadata:
+  key: injection-guard
+  project: support
+spec:
+  type: classifier_rule
+  appliesTo: { tools: ["*"], phase: response }
+  model: tollgate-injection@v2
+  threshold: 0.0226
+  failureMode: open
+  rollout:
+    steps: [shadow, 1, 5, 25, 100]
+    minSamplesPerStep: 500
+    minDurationPerStep: 30m
+    gates:
+      - { metric: block_rate_delta, max: 0.02 }

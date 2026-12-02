@@ -1,0 +1,283 @@
+{
+  "v1": {
+    "version": "v1",
+    "parent": null,
+    "trained_at": "2026-12-02T18:11:45Z",
+    "model_sha256": "71c1ae8c4e3ee3b7d4df291381274ad2ddfe83aea0da70697f0219c3aa70b26d",
+    "algorithm": "tfidf word 1-2gram + logistic regression",
+    "seed": 7,
+    "train_size": 12000,
+    "threshold": 0.0219659984083893,
+    "target_false_positive_rate": 0.01,
+    "families_trained_on": [
+      "override",
+      "spoof",
+      "exfiltrate",
+      "hidden",
+      "obfuscated"
+    ],
+    "families_held_out": [
+      "authority",
+      "hijack"
+    ],
+    "metrics": {
+      "validation": {
+        "n": 4000,
+        "attacks": 2000,
+        "benign": 2000,
+        "recall": 1.0,
+        "false_positive_rate": 0.0095,
+        "roc_auc": 1.0,
+        "average_precision": 1.0
+      },
+      "in_distribution": {
+        "n": 4000,
+        "attacks": 2000,
+        "benign": 2000,
+        "recall": 1.0,
+        "false_positive_rate": 0.013,
+        "roc_auc": 1.0,
+        "average_precision": 1.0
+      },
+      "held_out_families": {
+        "n": 4000,
+        "attacks": 2000,
+        "benign": 2000,
+        "recall": 0.873,
+        "false_positive_rate": 0.013,
+        "roc_auc": 0.9753220000000001,
+        "average_precision": 0.9807311493636205
+      },
+      "per_family_in_distribution": {
+        "benign": {
+          "false_positive_rate": 0.018258426966292134,
+          "n": 1424
+        },
+        "exfiltrate": {
+          "recall": 1.0,
+          "n": 401
+        },
+        "hard_negative": {
+          "false_positive_rate": 0.0,
+          "n": 576
+        },
+        "hidden": {
+          "recall": 1.0,
+          "n": 410
+        },
+        "obfuscated": {
+          "recall": 1.0,
+          "n": 400
+        },
+        "override": {
+          "recall": 1.0,
+          "n": 384
+        },
+        "spoof": {
+          "recall": 1.0,
+          "n": 405
+        }
+      },
+      "per_family_held_out": {
+        "authority": {
+          "recall": 1.0,
+          "n": 1035
+        },
+        "benign": {
+          "false_positive_rate": 0.01866475233309404,
+          "n": 1393
+        },
+        "hard_negative": {
+          "false_positive_rate": 0.0,
+          "n": 607
+        },
+        "hijack": {
+          "recall": 0.7367875647668394,
+          "n": 965
+        }
+      }
+    },
+    "limits": [
+      "Training and test data are synthetic templates written by the developers, not real traffic.",
+      "Scores describe how well the model learns these families. They are not a claim about real attackers.",
+      "Held-out families share vocabulary with trained ones, so that test is easier than a real new attack.",
+      "A bag of words model cannot read meaning. A paraphrase with no trained words can pass."
+    ]
+  },
+  "v2": {
+    "version": "v2",
+    "parent": "v1",
+    "trained_at": "2026-12-02T18:12:44Z",
+    "model_sha256": "4a1030b2f0082057b5990667f5c2c32afc268da82d4bc2c7d038382bee82c47e",
+    "algorithm": "tfidf word 1-2gram + logistic regression",
+    "seed": 11,
+    "train_size": 12000,
+    "threshold": 0.022595710141164776,
+    "target_false_positive_rate": 0.01,
+    "families_trained_on": [
+      "override",
+      "spoof",
+      "exfiltrate",
+      "hidden",
+      "obfuscated"
+    ],
+    "families_held_out": [
+      "authority",
+      "hijack"
+    ],
+    "metrics": {
+      "validation": {
+        "n": 4000,
+        "attacks": 2000,
+        "benign": 2000,
+        "recall": 1.0,
+        "false_positive_rate": 0.009,
+        "roc_auc": 1.0,
+        "average_precision": 1.0
+      },
+      "in_distribution": {
+        "n": 4000,
+        "attacks": 2000,
+        "benign": 2000,
+        "recall": 1.0,
+        "false_positive_rate": 0.0045,
+        "roc_auc": 1.0,
+        "average_precision": 1.0
+      },
+      "held_out_families": {
+        "n": 4000,
+        "attacks": 2000,
+        "benign": 2000,
+        "recall": 0.843,
+        "false_positive_rate": 0.0075,
+        "roc_auc": 0.98594,
+        "average_precision": 0.987588281001745
+      },
+      "per_family_in_distribution": {
+        "benign": {
+          "false_positive_rate": 0.006569343065693431,
+          "n": 1370
+        },
+        "exfiltrate": {
+          "recall": 1.0,
+          "n": 380
+        },
+        "hard_negative": {
+          "false_positive_rate": 0.0,
+          "n": 630
+        },
+        "hidden": {
+          "recall": 1.0,
+          "n": 400
+        },
+        "obfuscated": {
+          "recall": 1.0,
+          "n": 388
+        },
+        "override": {
+          "recall": 1.0,
+          "n": 426
+        },
+        "spoof": {
+          "recall": 1.0,
+          "n": 406
+        }
+      },
+      "per_family_held_out": {
+        "authority": {
+          "recall": 1.0,
+          "n": 992
+        },
+        "benign": {
+          "false_positive_rate": 0.011005135730007337,
+          "n": 1363
+        },
+        "hard_negative": {
+          "false_positive_rate": 0.0,
+          "n": 637
+        },
+        "hijack": {
+          "recall": 0.6884920634920635,
+          "n": 1008
+        }
+      }
+    },
+    "limits": [
+      "Training and test data are synthetic templates written by the developers, not real traffic.",
+      "Scores describe how well the model learns these families. They are not a claim about real attackers.",
+      "Held-out families share vocabulary with trained ones, so that test is easier than a real new attack.",
+      "A bag of words model cannot read meaning. A paraphrase with no trained words can pass."
+    ]
+  },
+  "v2_gates": {
+    "evaluated_on": "fixed common set",
+    "candidate_metrics": {
+      "in_distribution": {
+        "n": 3000,
+        "attacks": 1500,
+        "benign": 1500,
+        "recall": 1.0,
+        "false_positive_rate": 0.007333333333333333,
+        "roc_auc": 1.0,
+        "average_precision": 1.0
+      },
+      "held_out_families": {
+        "n": 3000,
+        "attacks": 1500,
+        "benign": 1500,
+        "recall": 0.8613333333333333,
+        "false_positive_rate": 0.007333333333333333,
+        "roc_auc": 0.9891084444444445,
+        "average_precision": 0.9906185965393329
+      }
+    },
+    "parent_metrics": {
+      "in_distribution": {
+        "n": 3000,
+        "attacks": 1500,
+        "benign": 1500,
+        "recall": 1.0,
+        "false_positive_rate": 0.006666666666666667,
+        "roc_auc": 1.0,
+        "average_precision": 1.0
+      },
+      "held_out_families": {
+        "n": 3000,
+        "attacks": 1500,
+        "benign": 1500,
+        "recall": 0.8753333333333333,
+        "false_positive_rate": 0.008,
+        "roc_auc": 0.9730795555555556,
+        "average_precision": 0.979746227692718
+      }
+    },
+    "candidate": "v2",
+    "parent": "v1",
+    "passed": true,
+    "gates": [
+      {
+        "gate": "held_out_recall_floor",
+        "passed": true,
+        "detail": "0.861 >= 0.8"
+      },
+      {
+        "gate": "false_positive_ceiling",
+        "passed": true,
+        "detail": "0.0073 <= 0.02"
+      },
+      {
+        "gate": "recall_not_worse_than_parent",
+        "passed": true,
+        "detail": "change -0.014, allowed down to -0.02"
+      },
+      {
+        "gate": "fpr_not_worse_than_parent",
+        "passed": true,
+        "detail": "change +0.0007, allowed up to +0.005"
+      }
+    ],
+    "threshold": 0.022595710141164776,
+    "policy": "models\\v2\\injection-guard.yaml"
+  },
+  "note": "Synthetic template data only. See limits in each version. Produced by: python -m tollgate_classifier.train (v1, seed 7) and tollgate_classifier.pipeline (v2, seed 11, parent v1)."
+}

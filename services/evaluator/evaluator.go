@@ -72,9 +72,10 @@ type Result struct {
 	Decisions []Decision
 }
 
-// Classifier scores text for prompt injection. Nil means it is not available (Phase 4 adds the real one).
+// Classifier scores text for prompt injection with the named model (the rule's spec.model, for example
+// "tollgate-injection@v2"). Nil means no classifier is available, and the rule follows its failure mode.
 type Classifier interface {
-	Score(text string) (float64, error)
+	Score(model, text string) (float64, error)
 }
 
 // Evaluator holds the state a check needs between calls: budgets and compiled Cedar rules.

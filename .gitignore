@@ -15,3 +15,4 @@ dist/
 .terraform/
 *.tfstate*
 tollgate-handoff.zip
+services/classifier/models/

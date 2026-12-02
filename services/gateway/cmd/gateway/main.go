@@ -20,6 +20,7 @@ import (
 	"time"
 
 	tollgate "github.com/tollgate/tollgate/sdks/go"
+	"github.com/tollgate/tollgate/services/evaluator"
 	"github.com/tollgate/tollgate/services/gateway"
 )
 
@@ -69,10 +70,15 @@ func main() {
 		die("cannot read the pinned public key", "path", cfg.PublicKeyFile, "err", err)
 	}
 
-	sdk, err := tollgate.New(tollgate.Options{
+	opts := tollgate.Options{
 		RelayURL: cfg.RelayURL, SDKKey: key, PublicKeyPEM: pub, TenantID: cfg.TenantID, EnvironmentID: cfg.EnvironmentID,
 		CachePath: cfg.CachePath, Logger: log,
-	})
+	}
+	// TG_CLASSIFIER_URL turns on classifier rules. Without it they follow their failure mode.
+	if u := os.Getenv("TG_CLASSIFIER_URL"); u != "" {
+		opts.Classifier = evaluator.NewHTTPClassifier(u, os.Getenv("TG_CLASSIFIER_TOKEN"))
+	}
+	sdk, err := tollgate.New(opts)
 	if err != nil {
 		die("cannot start the SDK", "err", err)
 	}

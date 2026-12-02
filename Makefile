@@ -53,6 +53,9 @@ test-python:
 test-web:
 	@cd web && ( [ -d node_modules ] || npm ci ) && npm test
 
+train-classifier: ## Train the prompt injection classifier into services/classifier/models
+	cd services/classifier && $(PY) -m tollgate_classifier.train --out models --version v1
+
 lint: lint-go lint-dotnet lint-python lint-proto lint-web ## All linters and buf lint
 	@echo 'Lint clean.'
 

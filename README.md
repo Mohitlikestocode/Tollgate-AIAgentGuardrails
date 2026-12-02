@@ -21,6 +21,7 @@ Numbers appear only when they come from a file in [`bench/results/`](bench/resul
   that passes moves on by itself. A step that fails is rolled back by itself. A test in `e2e/` starts the whole stack
   and check that a too-strict rule is stopped at the 5% step with no person acting.
 - Scale mode (`make up-scale`) adds a decision queue, a history store and a shared key cache. See [docs/scale.md](docs/scale.md).
+- A prompt injection classifier (trained on synthetic data, so read the limits) blocks injected instructions in tool results, and new model versions roll out through Tollgate itself. See [docs/classifier.md](docs/classifier.md).
 - The console runs against the real API (`VITE_API_MODE=live`, sign in with the admin token).
 
 ## What does not exist yet

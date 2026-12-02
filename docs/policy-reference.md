@@ -105,8 +105,7 @@ for now.
 
 ## Classifier rules
 
-`type: classifier_rule` with `model` and a `threshold` above 0 and up to 1. The prompt-injection classifier ships
-in Phase 4. Until then such a rule cannot run, so its `failureMode` decides.
+`type: classifier_rule` with `model` and a `threshold` above 0 and up to 1. The model is named `tollgate-injection@v2`: a name and a version. A rule asks the classifier service for exactly that version, so changing the version in a policy is a rule change and goes through a rollout like any other. Set `TG_CLASSIFIER_URL` on the gateway (or pass `Options.Classifier` in the Go SDK) to turn the check on. Without a classifier, or if it is slow or down, the rule's `failureMode` decides. See [classifier.md](classifier.md).
 
 ## Gates
 
