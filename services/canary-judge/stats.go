@@ -69,6 +69,36 @@ func diffInterval(x1, n1, x0, n0 int, z float64) (d, lo, hi float64) {
 }
 
 // quantile returns the q-th quantile (0 to 1) by the nearest-rank method on sorted data.
+// clusterSE is the standard error of the difference of two block rates when calls are grouped by agent. Each group's rate
+// is total blocked over total calls, and its variance comes from how far each agent is from that rate (the usual ratio
+// estimator). With no baseline agents the baseline counts as exact.
+func clusterSE(canary, baseline []AgentCount, baselineIsAssumed bool) float64 {
+	v := clusterVar(canary)
+	if !baselineIsAssumed {
+		v += clusterVar(baseline)
+	}
+	return math.Sqrt(v)
+}
+
+func clusterVar(agents []AgentCount) float64 {
+	k := len(agents)
+	if k < 2 {
+		return 0
+	}
+	var n, x float64
+	for _, a := range agents {
+		n += float64(a.Samples)
+		x += float64(a.Blocked)
+	}
+	p := x / n
+	var ss float64
+	for _, a := range agents {
+		e := float64(a.Blocked) - p*float64(a.Samples)
+		ss += e * e
+	}
+	return float64(k) / float64(k-1) * ss / (n * n)
+}
+
 func quantile(sorted []float64, q float64) float64 {
 	if len(sorted) == 0 {
 		return 0

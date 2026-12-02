@@ -66,7 +66,15 @@ if (!string.IsNullOrWhiteSpace(judgeUrl))
     // These are chosen intervals, not measured values. Tests and demos shorten them.
     var tick = TimeSpan.FromMilliseconds(double.Parse(builder.Configuration["TG_CONTROLLER_TICK_MS"] ?? "2000"));
     var every = TimeSpan.FromMilliseconds(double.Parse(builder.Configuration["TG_CONTROLLER_EVALUATE_MS"] ?? "10000"));
-    builder.Services.AddSingleton(new ControllerOptions(tick, every));
+    var stall = TimeSpan.FromHours(double.Parse(builder.Configuration["TG_CONTROLLER_STALL_HOURS"] ?? "24"));
+    builder.Services.AddSingleton(new ControllerOptions(tick, every, stall));
+    builder.Services.AddHostedService<RolloutController>();
+}
+else if (!string.Equals(builder.Configuration["TG_CONTROLLER"], "off", StringComparison.OrdinalIgnoreCase))
+{
+    // No judge: the controller still runs, but a rule with checks only waits, and is paused if it waits too long.
+    builder.Services.AddSingleton<IJudge, NoJudge>();
+    builder.Services.AddSingleton(new ControllerOptions(TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(10)));
     builder.Services.AddHostedService<RolloutController>();
 }
 builder.Services.AddSingleton<KeyStore>();

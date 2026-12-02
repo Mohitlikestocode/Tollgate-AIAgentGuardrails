@@ -20,6 +20,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         // Program reads these before the host is built, so environment variables are the reliable way in.
         Environment.SetEnvironmentVariable("TG_DATABASE_URL", Environment.GetEnvironmentVariable("TG_TEST_DATABASE"));
         Environment.SetEnvironmentVariable("TG_ADMIN_TOKEN", token);
+        Environment.SetEnvironmentVariable("TG_CONTROLLER", "off"); // tests drive the controller themselves
         Environment.SetEnvironmentVariable("TG_COMPILER_URL", "http://compiler.invalid");
         Environment.SetEnvironmentVariable("TG_COMPILER_TOKEN", "compiler-token-compiler-token-0123456789");
     }

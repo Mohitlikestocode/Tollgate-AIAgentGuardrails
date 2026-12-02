@@ -32,8 +32,8 @@ public class ControllerTests(DbFixture fx) : IClassFixture<DbFixture>
         $"spec:\n  type: content_rule\n  action: redact\n  failureMode: closed\n  rollout:\n    steps: [1, 5, 100]\n    minSamplesPerStep: 5\n    minDurationPerStep: {minDuration}\n" +
         $"    gates:\n{gates}{(note == "" ? "" : "# " + note + "\n")}";
 
-    private RolloutController Controller(ScriptedJudge judge, TimeSpan? every = null) =>
-        new(fx.Source!, fx.Engine!, judge, new ControllerOptions(TimeSpan.FromMilliseconds(50), every ?? TimeSpan.Zero), NullLogger<RolloutController>.Instance);
+    private RolloutController Controller(IJudge judge, TimeSpan? every = null, TimeSpan? stall = null) =>
+        new(fx.Source!, fx.Engine!, judge, new ControllerOptions(TimeSpan.FromMilliseconds(50), every ?? TimeSpan.Zero, stall), NullLogger<RolloutController>.Instance);
 
     private async Task<(Guid Tenant, string Key, Rollout Rollout)> Started(string gates = "      - { metric: block_rate_delta, max: 0.02 }\n", string minDuration = "0s")
     {
@@ -173,6 +173,58 @@ public class ControllerTests(DbFixture fx) : IClassFixture<DbFixture>
         await c.TickAsync(t, default);
         Assert.Equal(1, (await fx.Engine.GetAsync(t, r.Id))!.StepIndex);
         Assert.Empty(judge.Seen); // there was nothing to judge
+    }
+
+    [NeedsDbFact]
+    public async Task AStepThatCannotBeJudgedForTooLongIsPaused()
+    {
+        var (t, _, r) = await Started();
+        var c = Controller(new ScriptedJudge(), stall: TimeSpan.FromMilliseconds(1)); // waiting is the default answer
+        await Task.Delay(20);
+        await c.TickAsync(t, default);
+        var after = (await fx.Engine!.GetAsync(t, r.Id))!;
+        Assert.Equal("paused", after.Status);
+        var e = (await fx.Engine.EventsAsync(t, r.Id)).First();
+        Assert.Equal(("paused", "controller"), (e.Kind, e.Actor));
+        Assert.Contains("not enough calls", e.Message);
+        // A paused rollout is not judged again, and a person can resume it.
+        await c.TickAsync(t, default);
+        Assert.Equal("paused", (await fx.Engine.GetAsync(t, r.Id))!.Status);
+        Assert.Equal("canary", (await fx.Engine.ResumeAsync(t, r.Id, "alice")).Status);
+    }
+
+    [NeedsDbFact]
+    public async Task WithNoJudgeARuleWithChecksOnlyWaitsAndIsStillPausedWhenStalled()
+    {
+        var (t, _, r) = await Started();
+        await Controller(new NoJudge()).TickAsync(t, default);
+        Assert.Equal(r.Generation, (await fx.Engine!.GetAsync(t, r.Id))!.Generation); // never a pass
+        await Task.Delay(20);
+        await Controller(new NoJudge(), stall: TimeSpan.FromMilliseconds(1)).TickAsync(t, default);
+        Assert.Equal("paused", (await fx.Engine.GetAsync(t, r.Id))!.Status);
+    }
+
+    [NeedsDbFact]
+    public async Task ItSendsCountsByAgent()
+    {
+        var (t, key, r) = await Started();
+        foreach (var (agent, n) in new[] { ("a1", 3), ("a2", 2) })
+            for (var i = 0; i < n; i++)
+                await fx.Db!.InTenantAsync(t, async conn =>
+                {
+                    await using var cmd = new NpgsqlCommand(
+                        "INSERT INTO decisions (tenant_id, environment_id, agent_id, tool, phase, rule, version, mode, outcome, latency_us, trace_id) VALUES (@t, @e, @a, 'x', 'request', @r, 2, 'enforce', @o, 10, 'tr')", conn);
+                    cmd.Parameters.AddWithValue("t", t);
+                    cmd.Parameters.AddWithValue("e", r.EnvironmentId);
+                    cmd.Parameters.AddWithValue("a", agent);
+                    cmd.Parameters.AddWithValue("r", key);
+                    cmd.Parameters.AddWithValue("o", agent == "a2" && i == 0 ? "deny" : "allow");
+                    return await cmd.ExecuteNonQueryAsync();
+                });
+        var judge = new ScriptedJudge();
+        await Controller(judge).TickAsync(t, default);
+        var agents = judge.Seen.Single().Canary.Agents!;
+        Assert.Equal([(2, 1), (3, 0)], agents.Select(a => (a.Samples, a.Blocked)).OrderBy(a => a.Item1));
     }
 
     [NeedsDbFact]

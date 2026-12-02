@@ -91,6 +91,12 @@ Gates you can use today: `block_rate_delta` (how many more calls are blocked) an
 Other metrics stay "waiting" until their data exists. Details and the reasons are in
 [ADR 0014](adr/0014-rollouts-and-the-canary-judge.md).
 
+Calls from one agent look alike, so the judge counts agents, not only calls. The block rate interval is widened to the
+agent level, and a rate needs calls from at least 5 different agents on each side to pass and 3 to fail. (Latency is still
+judged call by call.) If a step cannot be judged for 24 hours, because too few calls arrive, the controller pauses it and
+says why in the rollout history. Change the time with `TG_CONTROLLER_STALL_HOURS`. Without `TG_JUDGE_URL` the controller
+still runs, but only rules with no checks move on their own.
+
 Commands: `tg rollout start|list|status|pause|resume|rollback|promote`.
 
 ## What you can rely on, and what you cannot yet

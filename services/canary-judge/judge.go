@@ -40,6 +40,11 @@ const (
 	MinLatencySamples = 100
 	// BootstrapResamples is how many resamples estimate the interval of a latency difference.
 	BootstrapResamples = 1000
+	// MinAgentsToPass and MinAgentsToFail are the fewest different agents in each group before a block rate can pass or fail.
+	// Calls from one agent are alike, so many calls from a few agents say little about the rule. They apply only when the
+	// request lists the calls by agent.
+	MinAgentsToPass = 5
+	MinAgentsToFail = 3
 )
 
 // Gate is one check. Exactly one of Max and Min is set.
@@ -49,11 +54,20 @@ type Gate struct {
 	Min    *float64 `json:"min,omitempty"`
 }
 
+// AgentCount is what one agent contributed to a group.
+type AgentCount struct {
+	Samples int `json:"samples"`
+	Blocked int `json:"blocked"`
+}
+
 // Group is what was observed for one side of the comparison.
 type Group struct {
 	Samples    int       `json:"samples"`     // decisions seen
 	Blocked    int       `json:"blocked"`     // how many of them were denied
 	LatenciesU []float64 `json:"latenciesUs"` // a sample of decision latencies, in microseconds
+	// Agents splits Samples and Blocked by agent. When it is given, the block rate interval allows for calls from one agent
+	// being alike, and a rate needs enough different agents before it can pass or fail.
+	Agents []AgentCount `json:"agents,omitempty"`
 }
 
 // Request is everything the judge needs.
@@ -118,6 +132,19 @@ func (r Request) Validate() error {
 	for name, g := range map[string]Group{"canary": r.Canary, "baseline": r.Baseline} {
 		if g.Samples < 0 || g.Blocked < 0 || g.Blocked > g.Samples {
 			return fmt.Errorf("%s counts do not add up", name)
+		}
+		if len(g.Agents) > 0 {
+			var n, b int
+			for _, a := range g.Agents {
+				if a.Samples < 1 || a.Blocked < 0 || a.Blocked > a.Samples {
+					return fmt.Errorf("%s has an agent whose counts do not add up", name)
+				}
+				n += a.Samples
+				b += a.Blocked
+			}
+			if n != g.Samples || b != g.Blocked {
+				return fmt.Errorf("%s agent counts do not add up to its totals", name)
+			}
 		}
 		for _, l := range g.LatenciesU {
 			if math.IsNaN(l) || math.IsInf(l, 0) || l < 0 {
@@ -204,11 +231,25 @@ func judgeRate(g Gate, r Request, alpha float64) GateResult {
 		res.Status = Waiting
 		return res
 	}
-	d, lo, hi := diffInterval(x1, n1, x0, n0, zForTwoSided(alpha))
+	z := zForTwoSided(alpha)
+	d, lo, hi := diffInterval(x1, n1, x0, n0, z)
+	passOK, failOK := n1 >= r.MinSamples && n0 >= r.MinSamples, n1 >= MinSamplesToFail && n0 >= MinSamplesToFail
+	if len(r.Canary.Agents) > 0 {
+		// Calls from one agent are alike, so the plain interval is too narrow. Widen it to the agent level, never narrower.
+		se := clusterSE(r.Canary.Agents, r.Baseline.Agents, res.BaselineSamples != r.Baseline.Samples)
+		lo, hi = math.Min(lo, d-z*se), math.Max(hi, d+z*se)
+		baseAgents := len(r.Baseline.Agents)
+		if res.BaselineSamples != r.Baseline.Samples {
+			baseAgents = math.MaxInt // the baseline is "no blocking", so there are no baseline agents to count
+		}
+		passOK = passOK && len(r.Canary.Agents) >= MinAgentsToPass && baseAgents >= MinAgentsToPass
+		failOK = failOK && len(r.Canary.Agents) >= MinAgentsToFail && baseAgents >= MinAgentsToFail
+		if res.Note == "" && (!passOK || !failOK) && (len(r.Canary.Agents) < MinAgentsToPass || baseAgents < MinAgentsToPass) {
+			res.Note = fmt.Sprintf("calls came from %d agents on the new version and %d on the old; at least %d of each are needed to pass", len(r.Canary.Agents), len(r.Baseline.Agents), MinAgentsToPass)
+		}
+	}
 	res.Value, res.Low, res.High = &d, &lo, &hi
-	res.Status = verdict(g, d, lo, hi,
-		n1 >= r.MinSamples && n0 >= r.MinSamples,
-		n1 >= MinSamplesToFail && n0 >= MinSamplesToFail)
+	res.Status = verdict(g, d, lo, hi, passOK, failOK)
 	return res
 }
 

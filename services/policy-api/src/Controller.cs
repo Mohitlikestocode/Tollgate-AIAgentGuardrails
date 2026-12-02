@@ -9,7 +9,10 @@ namespace Tollgate.PolicyApi;
 
 public sealed record JudgeGate(string Metric, double? Max, double? Min);
 
-public sealed record JudgeGroup(int Samples, int Blocked, [property: JsonPropertyName("latenciesUs")] IReadOnlyList<double> LatenciesUs);
+public sealed record JudgeAgent(int Samples, int Blocked);
+
+public sealed record JudgeGroup(int Samples, int Blocked, [property: JsonPropertyName("latenciesUs")] IReadOnlyList<double> LatenciesUs,
+    [property: JsonPropertyName("agents"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<JudgeAgent>? Agents = null);
 
 public sealed record JudgeRequest(IReadOnlyList<JudgeGate> Gates, int MinSamples, JudgeGroup Canary, JudgeGroup Baseline, int Look);
 
@@ -34,7 +37,19 @@ public sealed class HttpJudge(HttpClient http) : IJudge
     }
 }
 
-public sealed record ControllerOptions(TimeSpan Tick, TimeSpan EvaluateEvery);
+/// <summary>StallAfter is how long a step may wait for enough calls before it is paused. It is a chosen limit, not a measured one.</summary>
+public sealed record ControllerOptions(TimeSpan Tick, TimeSpan EvaluateEvery, TimeSpan? StallAfter = null)
+{
+    public TimeSpan Stall => StallAfter ?? TimeSpan.FromHours(24);
+}
+
+/// <summary>Used when no judge is set up. It never says pass, so only rules with no checks move by themselves.</summary>
+public sealed class NoJudge : IJudge
+{
+    public Task<JudgeResponse> JudgeAsync(JudgeRequest request, CancellationToken ct = default) =>
+        Task.FromResult(new JudgeResponse(request.Gates.Select(g =>
+            new JudgeResult(g.Metric, "waiting", null, g.Max ?? g.Min ?? 0, g.Max is null ? "min" : "max", 0, 0, null, null, "no judge is set up (TG_JUDGE_URL)")).ToList(), "waiting"));
+}
 
 /// <summary>
 /// Judges every running rollout and moves it on, or rolls it back, by itself (ADR 0014). It holds a Postgres advisory lock
@@ -45,6 +60,7 @@ public sealed class RolloutController(NpgsqlDataSource source, RolloutEngine eng
 {
     private const long LockId = 7_246_002;
     private readonly Dictionary<Guid, DateTimeOffset> _lastJudged = [];
+    private HashSet<Guid> _seen = [];
     private NpgsqlConnection? _lock;
 
     /// <summary>True once this process holds the leader lock.</summary>
@@ -108,7 +124,9 @@ try
     /// <summary>One pass over every running rollout. Public so tests can drive it without waiting.</summary>
     public async Task TickAsync(Guid tenant, CancellationToken ct)
     {
-        foreach (var r in await engine.ListAsync(tenant, null, activeOnly: true, ct))
+        var running = await engine.ListAsync(tenant, null, activeOnly: true, ct);
+        _seen = running.Select(x => x.Id).ToHashSet();
+        foreach (var r in running)
         {
             try { await EvaluateAsync(tenant, r, ct); }
             catch (Exception e) when (e is not OperationCanceledException)
@@ -121,6 +139,7 @@ try
     private async Task EvaluateAsync(Guid tenant, Rollout r, CancellationToken ct)
     {
         var now = DateTimeOffset.UtcNow;
+        foreach (var gone in _lastJudged.Keys.Where(k => !_seen.Contains(k)).ToList()) _lastJudged.Remove(gone); // finished rollouts
         if ((now - r.StepStartedAt).TotalSeconds < r.MinDurationSeconds) return;
         if (_lastJudged.TryGetValue(r.Id, out var last) && now - last < options.EvaluateEvery) return;
         _lastJudged[r.Id] = now;
@@ -133,13 +152,14 @@ try
             // No gates: nothing can fail, so the step ends once enough calls have been seen.
             if (candidate.Samples >= r.MinSamples)
                 await engine.AutoAdvanceAsync(tenant, r.Id, r.Generation, $"There are no checks on this rule. {candidate.Samples} calls were seen.", ct);
+            else await PauseIfStalledAsync(tenant, r, now, ct);
             return;
         }
 
         var response = await judge.JudgeAsync(new JudgeRequest(
             r.Gates.Select(g => new JudgeGate(g.Metric, g.Max, g.Min)).ToList(), r.MinSamples,
-            new JudgeGroup(candidate.Samples, candidate.Blocked, candidate.LatenciesUs),
-            new JudgeGroup(baseline.Samples, baseline.Blocked, baseline.LatenciesUs), look), ct);
+            new JudgeGroup(candidate.Samples, candidate.Blocked, candidate.LatenciesUs, Agents(candidate)),
+            new JudgeGroup(baseline.Samples, baseline.Blocked, baseline.LatenciesUs, Agents(baseline)), look), ct);
 
         var rows = response.Results.Select(x => new GateResultRow(x.Metric, x.Status, x.Value, x.Limit, x.Direction, x.CanarySamples, x.BaselineSamples, now)).ToList();
         await engine.RecordGateResultsAsync(tenant, r, rows, JsonSerializer.Serialize(new { look, verdict = response.Verdict, results = response.Results }), ct);
@@ -151,11 +171,25 @@ try
                 log.LogWarning("Rollout {Id} of {Key} failed a check at step {Step}: {Message}", r.Id, r.Key, r.CurrentStep, Describe(bad));
                 await engine.AutoFailAsync(tenant, r.Id, r.Generation, Describe(bad), new { look, result = bad, canary = candidate.Samples, baseline = baseline.Samples }, ct);
                 break;
+            case "waiting":
+                await PauseIfStalledAsync(tenant, r, now, ct);
+                break;
             case "pass":
                 await engine.AutoAdvanceAsync(tenant, r.Id, r.Generation, $"{candidate.Samples} calls on the new version and {baseline.Samples} on the old one were compared.", ct);
                 break;
         }
     }
+
+    private async Task PauseIfStalledAsync(Guid tenant, Rollout r, DateTimeOffset now, CancellationToken ct)
+    {
+        if (now - r.StepStartedAt < options.Stall) return;
+        var hours = (int)Math.Round((now - r.StepStartedAt).TotalHours);
+        log.LogWarning("Rollout {Id} of {Key} could not be judged for {Hours} h at step {Step}. Pausing it.", r.Id, r.Key, hours, r.CurrentStep);
+        await engine.AutoPauseAsync(tenant, r.Id, r.Generation,
+            $"Paused automatically. After {hours} hours at step {r.CurrentStep} there were still not enough calls to decide. Check that agents use this rule, then resume or roll back.", ct);
+    }
+
+    private static IReadOnlyList<JudgeAgent>? Agents(GroupStats g) => g.Agents is { Count: > 0 } a ? a.Select(x => new JudgeAgent(x.Samples, x.Blocked)).ToList() : null;
 
     /// <summary>A plain-language account of a failed gate, with the numbers.</summary>
     public static string Describe(JudgeResult g)

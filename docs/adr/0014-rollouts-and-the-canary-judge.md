@@ -64,3 +64,11 @@ budget rule, and the metrics that have no data source yet (`task_success_delta`,
 ## What would change this decision
 
 Measured judge latency or false alarm rates that matter, or a need to scale the controller separately from the API.
+
+## Amendment: agents, not only calls, and steps that cannot be judged
+
+The judge's first version treated calls as independent. They are not: one agent's calls are alike, and a cohort is a set
+of agents. The controller now sends counts per agent. The block rate interval is the wider of the plain interval and a
+ratio-estimator interval over agents, and a rate needs 5 agents per side to pass and 3 to fail (chosen numbers, not
+measured). Latency is still call by call, which is a known limit. A step that cannot be judged for `TG_CONTROLLER_STALL_HOURS`
+(default 24, a chosen number) is paused by the controller with a reason, so a quiet rule does not wait without end.

@@ -30,7 +30,9 @@ public sealed record RolloutEventRow(long Id, DateTimeOffset Time, string Kind, 
 
 public sealed record GateResultRow(string Metric, string Status, double? Value, double Limit, string Direction, int CanarySamples, int BaselineSamples, DateTimeOffset EvaluatedAt);
 
-public sealed record GroupStats(int Samples, int Blocked, IReadOnlyList<double> LatenciesUs);
+public sealed record AgentStats(int Samples, int Blocked);
+
+public sealed record GroupStats(int Samples, int Blocked, IReadOnlyList<double> LatenciesUs, IReadOnlyList<AgentStats>? Agents = null);
 
 public sealed record DisagreementRow(long Id, DateTimeOffset Time, string Agent, string Tool, string Phase, string OldOutcome, string NewOutcome);
 
@@ -185,6 +187,14 @@ public sealed class RolloutEngine(Db db, Publisher publisher)
             return await Apply(conn, tenant, r, "paused", r.StepIndex, resetClock: false, finish: false, null,
                 [("paused", $"Paused by {actor}. Nothing will advance until it is resumed.")], actor, ct);
         });
+
+    /// <summary>
+    /// A step has had no decision for too long (not enough calls to judge). The controller pauses it, so the new version goes
+    /// back to watch-only and a person is told in the history instead of the rollout waiting without end.
+    /// </summary>
+    public Task<Rollout?> AutoPauseAsync(Guid tenant, Guid id, int expectedGeneration, string message, CancellationToken ct = default) =>
+        ActIf(tenant, id, expectedGeneration, ct, (conn, r) =>
+            Apply(conn, tenant, r, "paused", r.StepIndex, resetClock: false, finish: false, null, [("paused", message)], "controller", ct));
 
     public Task<Rollout> ResumeAsync(Guid tenant, Guid id, string actor, CancellationToken ct = default) =>
         Act(tenant, id, ct, async (conn, r) =>
@@ -459,6 +469,14 @@ public sealed class RolloutEngine(Db db, Publisher publisher)
             n = (int)rd.GetInt64(0);
             blocked = (int)rd.GetInt64(1);
         }
+        // The same counts split by agent, so the judge can allow for calls from one agent being alike.
+        var agents = new List<AgentStats>();
+        await using (var perAgent = new NpgsqlCommand($"SELECT count(*), count(*) FILTER (WHERE outcome = 'deny') FROM decisions {where} GROUP BY agent_id", conn))
+        {
+            Bind(perAgent);
+            await using var rd = await perAgent.ExecuteReaderAsync(ct);
+            while (await rd.ReadAsync(ct)) agents.Add(new AgentStats((int)rd.GetInt64(0), (int)rd.GetInt64(1)));
+        }
         var latencies = new List<double>();
         if (n > 0)
         {
@@ -468,7 +486,7 @@ public sealed class RolloutEngine(Db db, Publisher publisher)
             await using var rd = await lat.ExecuteReaderAsync(ct);
             while (await rd.ReadAsync(ct)) latencies.Add(rd.GetInt64(0));
         }
-        return new GroupStats(n, blocked, latencies);
+        return new GroupStats(n, blocked, latencies, agents);
     }
 
     /// <summary>

@@ -171,22 +171,25 @@ func TestTooStrictRuleIsStoppedAtFivePercent(t *testing.T) {
 
 	// Three groups of agents, chosen by where the rule's cohort puts them:
 	// inFirst is in the 1 percent cohort, inSecond joins at 5 percent, outside stays on version 1 until 100 percent.
-	var inFirst, inSecond, outside string
-	for i := 0; inFirst == "" || inSecond == "" || outside == ""; i++ {
+	const perGroup = 6 // the judge needs calls from several different agents on each side
+	var inFirst, inSecond, outside []string
+	for i := 0; len(inFirst) < perGroup || len(inSecond) < perGroup || len(outside) < perGroup; i++ {
 		id := fmt.Sprintf("agent-%d", i)
 		switch b := compiler.Bucket(key, id); {
-		case b < 100 && inFirst == "":
-			inFirst = id
-		case b >= 100 && b < 500 && inSecond == "":
-			inSecond = id
-		case b >= 500 && outside == "":
-			outside = id
+		case b < 100 && len(inFirst) < perGroup:
+			inFirst = append(inFirst, id)
+		case b >= 100 && b < 500 && len(inSecond) < perGroup:
+			inSecond = append(inSecond, id)
+		case b >= 500 && len(outside) < perGroup:
+			outside = append(outside, id)
 		}
 	}
 	ag := agent{gw: "http://" + gwAddr, secret: agentSecret}
 	support := []string{"support-agents"}
-	refunds := func(id string, n, amount int) (denied int) {
+	// refunds sends n calls spread over the agents and returns how many were denied.
+	refunds := func(ids []string, n, amount int) (denied int) {
 		for i := 0; i < n; i++ {
+			id := ids[i%len(ids)]
 			if _, reason := ag.tool(t, id, support, "crm.refund", map[string]any{"order_id": fmt.Sprintf("%s-%d", id, i), "amount": amount}); reason == "PERMISSION_DENIED" {
 				denied++
 			}
@@ -274,7 +277,7 @@ func TestTooStrictRuleIsStoppedAtFivePercent(t *testing.T) {
 
 	// The gateway is back on version 1: the same refund the rule blocked now goes through.
 	waitFor(t, "the rollback bundle", 20*time.Second, func() bool { return bundleVersion() >= 4 })
-	if d := refunds(inSecond, 1, 100); d != 0 {
+	if d := refunds(inSecond[:1], 1, 100); d != 0 {
 		t.Fatal("after the rollback, version 1 must be in force again")
 	}
 	t.Logf("version 2 was stopped at 5%% by the controller alone; the gateway ended on bundle %d", bundleVersion())

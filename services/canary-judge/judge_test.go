@@ -370,3 +370,78 @@ func TestServer(t *testing.T) {
 		t.Error("health is open")
 	}
 }
+
+func agents(k, calls int, blockedByAgent ...int) []AgentCount {
+	out := make([]AgentCount, k)
+	for i := range out {
+		out[i].Samples = calls
+		if i < len(blockedByAgent) {
+			out[i].Blocked = blockedByAgent[i]
+		}
+	}
+	return out
+}
+
+func sum(a []AgentCount) (n, b int) {
+	for _, x := range a {
+		n += x.Samples
+		b += x.Blocked
+	}
+	return
+}
+
+func withAgents(max float64, can, base []AgentCount, look int) Request {
+	n1, x1 := sum(can)
+	n0, x0 := sum(base)
+	r := rateReq(max, n1, x1, n0, x0, 20, look)
+	r.Canary.Agents, r.Baseline.Agents = can, base
+	return r
+}
+
+func TestFewAgentsCannotPassOrFailARate(t *testing.T) {
+	// 600 calls each but from only 3 agents: calls from one agent are alike, so this says little about the rule.
+	if got := status(t, withAgents(0.05, agents(3, 200), agents(3, 200), 1)); got != Waiting {
+		t.Fatalf("3 agents each must wait, got %s", got)
+	}
+	// Plenty of agents with no blocking passes.
+	if got := status(t, withAgents(0.05, agents(8, 75), agents(8, 75), 1)); got != Pass {
+		t.Fatalf("8 agents each with no blocking must pass, got %s", got)
+	}
+	// Blocking everything from 3 agents is enough agents to fail, and clearly over the limit.
+	if got := status(t, withAgents(0.05, agents(3, 100, 100, 100, 100), agents(8, 40), 1)); got != Fail {
+		t.Fatalf("a rule that blocks every call must fail, got %s", got)
+	}
+}
+
+func TestOneAgentThatBlocksEverythingWidensTheInterval(t *testing.T) {
+	can := agents(10, 100, 100) // one agent of ten is blocked every time: 10 percent overall
+	base := agents(10, 100)
+	plain := rateReq(0.2, 1000, 100, 1000, 0, 20, 1) // the same totals, treated as independent calls
+	if got := status(t, plain); got != Pass {
+		t.Fatalf("treated as independent calls this looks safe, got %s", got)
+	}
+	if got := status(t, withAgents(0.2, can, base, 1)); got != Waiting {
+		t.Fatalf("grouped by agent the evidence is much weaker, so it must wait, got %s", got)
+	}
+}
+
+func TestAgentCountsMustAddUp(t *testing.T) {
+	r := withAgents(0.05, agents(6, 10), agents(6, 10), 1)
+	r.Canary.Agents[0].Samples = 11
+	if r.Validate() == nil {
+		t.Fatal("agent counts that do not add up to the totals must be refused")
+	}
+	r = withAgents(0.05, agents(6, 10), agents(6, 10), 1)
+	r.Canary.Agents[1].Blocked = 99
+	if r.Validate() == nil {
+		t.Fatal("an agent with more blocked than calls must be refused")
+	}
+}
+
+func TestANeverEnforcedBaselineNeedsOnlyEnoughCanaryAgents(t *testing.T) {
+	r := withAgents(0.05, agents(6, 20), nil, 1)
+	r.Baseline = Group{}
+	if got := status(t, r); got != Pass {
+		t.Fatalf("got %s", got)
+	}
+}
