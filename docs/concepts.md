@@ -76,11 +76,28 @@ Reason codes: `PERMISSION_DENIED`, `BUDGET_EXCEEDED`, `PII_REDACTED`, `PII_BLOCK
 tg tail -project support -env prod
 ```
 
+## Rolling out in steps
+
+A rollout moves one version of one rule through the steps in its `rollout.steps`, for example `[shadow, 1, 5, 100]`.
+`shadow` only watches. A number is the share of agents that enforce the new version. Which agents are in that share does
+not change: each agent has a fixed bucket from 0 to 9,999 for each rule, so the agents at 1% are still in at 5%.
+
+At each step a separate service, the canary judge, compares calls on the new version with calls on the old one. It
+answers `pass`, `fail` or `waiting`. `waiting` is a real answer: it means there is not enough data to tell, and it never
+counts as a pass. A pass moves the rollout to the next step. A fail rolls it back to the old version. Only the controller
+(or a person) moves a rollout; the judge only answers. If the judge is down, nothing moves.
+
+Gates you can use today: `block_rate_delta` (how many more calls are blocked) and `p99_latency_ms_delta` (how much slower).
+Other metrics stay "waiting" until their data exists. Details and the reasons are in
+[ADR 0014](adr/0014-rollouts-and-the-canary-judge.md).
+
+Commands: `tg rollout start|list|status|pause|resume|rollback|promote`.
+
 ## What you can rely on, and what you cannot yet
 
 - If the relay or policy-api is down, gateways and SDKs keep using the last bundle they verified, and start from
   a copy on disk after a restart.
 - Lite mode login is one admin token and a signed agent id. It is meant for trying Tollgate on one machine. Real
-  login (OIDC) and roles arrive in Phase 2.
+  login (OIDC) and roles are still to come (TODO(phase-2b)).
 - Messages the tool server sends on its own stream are not scanned, so the gateway refuses that stream by
   default.

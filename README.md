@@ -4,7 +4,7 @@ Safe rollouts for AI agent guardrails. A rule change is watched first, then enfo
 written down. Tollgate sits between your agents and their tools (it speaks MCP), so one URL change guards an agent
 with no code change.
 
-**Status: Phase 1 of 7 (Lite core).** What works today is listed below. What does not exist yet is listed under it.
+**Status: Phase 2 of 7 (safe rollouts), core built.** What works today is listed below. What does not exist yet is listed under it.
 Numbers appear only when they come from a file in [`bench/results/`](bench/results/).
 
 ## What works today
@@ -16,11 +16,17 @@ Numbers appear only when they come from a file in [`bench/results/`](bench/resul
 - Bundles are signed. The relay pushes the newest one to every gateway and SDK, which verify it before use and keep working
   from a disk copy if the relay goes away.
 - Every check is written to a decision log that holds no call content. `tg tail` shows it live.
+- A rule version can be rolled out in steps (`tg rollout start`). Agents are split into 10,000 fixed buckets, so 1% is
+  the same agents each time. A separate statistical judge compares the new version with the old one at each step. A step
+  that passes moves on by itself. A step that fails is rolled back by itself. `tests` in `e2e/` start the whole stack
+  and check that a too-strict rule is stopped at the 5% step with no person acting.
+- The console runs against the real API (`VITE_API_MODE=live`, sign in with the admin token).
 
 ## What does not exist yet
 
-Gradual rollout (1%, 5%, 25%, 100%) with automatic checks and rollback, the console connected to the real API, login
-(Lite mode uses one admin token), the prompt-injection classifier, Change Insights, Scale mode (Kafka, ClickHouse), the
+The hosted demo, login with roles (Lite mode uses one admin token), the checks that need data Tollgate does not collect yet
+(task success, wrongly blocked calls, errors: a gate on those stays "waiting" and never passes), replaying a rule on past
+calls before a rollout, incidents, the prompt-injection classifier, Change Insights, Scale mode (Kafka, ClickHouse), the
 C# and Python SDKs, and anything hosted. See [`SPEC.md`](SPEC.md) for the plan.
 
 ## Try it
