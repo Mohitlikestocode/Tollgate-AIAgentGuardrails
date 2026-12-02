@@ -14,7 +14,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
-	"crypto/sha256"
+	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -382,14 +382,14 @@ func cmdApply(args []string, e Env) error {
 		if err != nil {
 			return err
 		}
-		sum := sha256.Sum256(raw)
 		var v struct {
 			Key     string `json:"key"`
 			Version int    `json:"version"`
 			Created bool   `json:"created"`
 		}
-		// The key is the file's content, so applying the same file twice is one change.
-		_, err = a.do("POST", "/v1/policies", map[string]string{"spec": string(raw)}, "apply-"+hex.EncodeToString(sum[:16]), &v)
+		// A fresh key per request only guards against a network retry. Applying an unchanged file is
+		// answered "unchanged" by the server, which compares content itself.
+		_, err = a.do("POST", "/v1/policies", map[string]string{"spec": string(raw)}, newKey(), &v)
 		switch {
 		case err != nil:
 			failed++
@@ -672,4 +672,10 @@ func cmdTail(args []string, e Env) error {
 		}
 	}
 	return nil
+}
+
+func newKey() string {
+	b := make([]byte, 16)
+	_, _ = rand.Read(b)
+	return "tg-" + hex.EncodeToString(b)
 }

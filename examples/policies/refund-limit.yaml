@@ -1,0 +1,23 @@
+apiVersion: tollgate/v1
+kind: Guardrail
+metadata:
+  key: refund-limit
+  project: support
+spec:
+  type: tool_permission
+  appliesTo: { tools: ["crm.refund"] }
+  # Only agents in support-agents may refund, and only up to 5000.
+  # Whole numbers compare with <=. A decimal amount needs .lessThanOrEqual(decimal("5000.00")) instead.
+  cedar: |
+    permit (
+      principal in Tollgate::AgentGroup::"support-agents",
+      action == Tollgate::Action::"call_tool",
+      resource == Tollgate::Tool::"crm.refund"
+    ) when { context.args.amount <= 5000 };
+  failureMode: closed
+  rollout:
+    steps: [shadow, 1, 5, 25, 100]
+    minSamplesPerStep: 500
+    minDurationPerStep: 30m
+    gates:
+      - { metric: block_rate_delta, max: 0.05 }

@@ -13,7 +13,7 @@ PY ?= python
 # They fail, not skip, when the database is down, so a green make test means they ran.
 export TG_TEST_DATABASE ?= Host=127.0.0.1;Port=5433;Database=tollgate_test;Username=tg_test;Password=tg_test_pw
 
-.PHONY: help doctor up down test lint e2e bench test-go test-dotnet test-python test-web lint-go lint-dotnet lint-python lint-proto lint-web
+.PHONY: e2e-lite help doctor up down test lint e2e bench test-go test-dotnet test-python test-web lint-go lint-dotnet lint-python lint-proto lint-web
 
 help: ## Show targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | sed 's/:.*## /\t/' | column -t -s "$$(printf '\t')"
@@ -63,6 +63,10 @@ lint-proto:
 
 lint-web:
 	@cd web && ( [ -d node_modules ] || npm ci ) && npm run typecheck
+
+e2e-lite: ## Run the whole Lite stack as real processes and check the Phase 1 promise (needs make up)
+	dotnet build services/policy-api/src --nologo -v q
+	go test -tags e2e -count=1 -timeout 300s -v ./e2e/
 
 e2e: ## Full flow on kind (arrives in Phase 3)
 	@echo 'TODO(phase-3): e2e runs on kind once Helm exists. Nothing to run yet.'

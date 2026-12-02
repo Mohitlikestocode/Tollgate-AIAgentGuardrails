@@ -62,6 +62,11 @@ func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { reply(w, 200, map[string]string{"status": "ok"}) })
 	mux.HandleFunc("POST /mcp", s.mcp)
+	// Demos and tests use this to show that a blocked call did nothing.
+	mux.HandleFunc("GET /counts", func(w http.ResponseWriter, _ *http.Request) {
+		e, r, d := s.Counts()
+		reply(w, 200, map[string]int{"emails": e, "refunds": r, "deleted": d})
+	})
 	mux.HandleFunc("GET /mcp", func(w http.ResponseWriter, _ *http.Request) {
 		http.Error(w, "no server stream", http.StatusMethodNotAllowed)
 	})

@@ -218,17 +218,19 @@ func TestPolicyApplyFilesAndDirectories(t *testing.T) {
 	api.mu.Lock()
 	keys := append([]string(nil), api.idemKeys...)
 	api.mu.Unlock()
-	if keys[len(keys)-1] == "" || keys[len(keys)-1] == keys[len(keys)-2] {
-		t.Fatalf("each file needs its own idempotency key, derived from its content: %q", keys)
+	last, prev := keys[len(keys)-1], keys[len(keys)-2]
+	if last == "" || prev == "" || last == prev {
+		t.Fatalf("every request needs its own idempotency key: %q", keys)
 	}
-	before := len(api.requests)
+	// Applying a file again must not replay an old answer: a fresh key each time lets the server say "unchanged".
+	before := len(api.idemKeys)
+	r.run("policy", "apply", filepath.Join(dir, "a.yaml"))
 	r.run("policy", "apply", filepath.Join(dir, "a.yaml"))
 	api.mu.Lock()
-	again := api.idemKeys[len(api.idemKeys)-1]
-	first := api.idemKeys[before-2]
+	again := api.idemKeys[before:]
 	api.mu.Unlock()
-	if again != first {
-		t.Fatal("the same file must send the same idempotency key, so applying twice is one change")
+	if len(again) != 2 || again[0] == again[1] {
+		t.Fatalf("two applies of one file must use two keys: %q", again)
 	}
 }
 
