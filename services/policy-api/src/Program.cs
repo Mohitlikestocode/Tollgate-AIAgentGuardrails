@@ -44,6 +44,8 @@ builder.Services.AddHttpClient<ICompiler, HttpCompiler>(c =>
     c.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", compilerToken);
 });
 builder.Services.AddSingleton<PolicyStore>();
+// The rollout watch stream takes the token in the URL, so the line that logs each request's URL must not be written.
+builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.Warning);
 builder.Services.AddSingleton<Publisher>();
 builder.Services.AddSingleton<RolloutEngine>();
 builder.Services.AddSingleton<ConsoleStore>();

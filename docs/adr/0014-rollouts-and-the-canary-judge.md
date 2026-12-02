@@ -30,9 +30,9 @@ needs no cross-tenant access and can be tested with plain numbers.
 - Rates (`block_rate_delta`) compare the share of denied decisions of the candidate with the baseline, with a confidence
   interval for the difference of two proportions.
 - Latency (`p99_latency_ms_delta`) compares the 99th percentile of each group. The interval comes from a seeded bootstrap,
-  and a Mann-Whitney U test is reported as supporting evidence.
-- Looking at the data again and again would raise the false alarm rate. We split the allowed error evenly across at most 20 looks
-  (a Bonferroni split), so the interval at each look is wider than a single-look interval. This is simple and safe, and a little
+  and a Mann-Whitney U test must agree with it before a latency gate can fail.
+- Looking at the data again and again would raise the false alarm rate. The error spent at look k is the total divided by k(k+1), so
+  the shares add up to at most the total however many looks there are, and the interval at each look is wider than a single-look interval. This is simple and safe, and a little
   slow to decide. A proper sequential test can replace it later.
 
 **On a failed gate the controller rolls back by itself.** The rollout becomes `rolled_back`, keeps the step it failed at, the
@@ -46,7 +46,7 @@ have data.
 **Cohort comparison uses the decision log.** Baseline and candidate decisions for the same step window are compared. In the shadow
 step both run on every call. In a percent step the candidate decides for the cohort and the baseline for everyone else.
 
-**The controller runs inside `policy-api` in Lite mode,** as a background service that takes a Postgres advisory lock for each tick, so only
+**The controller runs inside `policy-api` in Lite mode,** as a background service that holds one Postgres session advisory lock for as long as it leads (released by name when it stops), so only
 one runs at a time even with several `policy-api` processes. It is the same code as a separate `rollout-controller` service would be
 and can be split out later. Lite mode has one tenant, so the controller works on that tenant.
 
@@ -57,7 +57,7 @@ budget rule, and the metrics that have no data source yet (`task_success_delta`,
 
 ## Trade-offs
 
-- The Bonferroni split makes the judge careful, so a rollout that is clearly fine can take a little longer to pass.
+- Spending less error at each later look makes the judge careful, so a rollout that is clearly fine can take a little longer to pass.
 - Because the judge sees only numbers, it cannot say why a gate failed. The controller adds the gate, values and sample counts to the event.
 - Running the controller in the API process means a heavy API load shares CPU with it.
 

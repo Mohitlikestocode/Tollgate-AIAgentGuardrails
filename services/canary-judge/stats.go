@@ -134,7 +134,9 @@ func mannWhitney(x, y []float64) (p float64, effect float64) {
 
 // bootstrapQuantileDiff estimates the difference q(x) - q(y) of a quantile between two samples, with a percentile
 // bootstrap interval at the given alpha. The random generator is seeded, so the same input always gives the same answer.
-// The interval is clamped to the observed range of resamples, which makes it wider, never narrower, than it should be.
+// The interval cannot go outside the observed range of resamples. At very small alpha with 1000 resamples it is just that
+// range, which is narrower than the stated confidence level. That is why a latency gate also needs Mann-Whitney to agree
+// before it can fail, and why it needs at least 100 latencies in each group before it can pass.
 func bootstrapQuantileDiff(x, y []float64, q, alpha float64, resamples int, seed uint64) (est, lo, hi float64) {
 	sx := append([]float64(nil), x...)
 	sy := append([]float64(nil), y...)

@@ -94,7 +94,14 @@ public sealed class RolloutController(NpgsqlDataSource source, RolloutEngine eng
     private async Task DropLockAsync()
     {
         if (_lock is null) return;
-        try { await _lock.DisposeAsync(); } catch { /* the lock goes with the connection */ }
+try
+        {
+            // Release the lock by name first. A pooled connection would otherwise keep it until the pool resets it.
+            await using var unlock = new NpgsqlCommand("SELECT pg_advisory_unlock_all()", _lock);
+            await unlock.ExecuteNonQueryAsync();
+        }
+        catch { /* the connection is already gone, and the lock went with it */ }
+        try { await _lock.DisposeAsync(); } catch { /* nothing more to do */ }
         _lock = null;
     }
 

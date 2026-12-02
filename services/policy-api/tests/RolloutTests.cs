@@ -318,6 +318,30 @@ public class RolloutTests(DbFixture fx) : IClassFixture<DbFixture>
     }
 
     [NeedsDbFact]
+    public async Task AtOneHundredPercentTheBaselineIsTheOldVersionsCallsFromEarlierSteps()
+    {
+        var (t, key) = await Setup();
+        var r = await fx.Engine!.StartAsync(t, key, 2, ["5", "100"], "prod", "alice");
+        for (var i = 0; i < 10; i++) await Decide(t, r, 1, "enforce", i < 3 ? "deny" : "allow", 40, "b" + i);
+        var last = await fx.Engine.PromoteAsync(t, r.Id, "alice"); // now at 100: nobody is left on version 1
+        await Decide(t, last, 2, "enforce", "allow", 10, "c1");
+        var (cand, baseline) = await fx.Engine.StatsAsync(t, last);
+        Assert.Equal(1, cand.Samples);
+        Assert.Equal((10, 3), (baseline.Samples, baseline.Blocked)); // not an empty group that reads as "blocks nothing"
+    }
+
+    [NeedsDbFact]
+    public async Task PromoteRefusesAPausedRollout()
+    {
+        var (t, key) = await Setup();
+        var r = await fx.Engine!.StartAsync(t, key, 2, ["5", "100"], "prod", "alice");
+        await fx.Engine.PauseAsync(t, r.Id, "alice");
+        var e = await Assert.ThrowsAsync<UserError>(() => fx.Engine.PromoteAsync(t, r.Id, "bob"));
+        Assert.Equal("ROLLOUT_PAUSED", e.Code);
+        Assert.Equal("paused", (await fx.Engine.GetAsync(t, r.Id))!.Status);
+    }
+
+    [NeedsDbFact]
     public async Task DisagreementsAreCallsTheTwoVersionsDecidedDifferently()
     {
         var (t, key) = await Setup();

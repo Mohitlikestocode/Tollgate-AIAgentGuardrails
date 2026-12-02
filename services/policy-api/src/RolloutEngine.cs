@@ -211,6 +211,7 @@ public sealed class RolloutEngine(Db db, Publisher publisher)
         Act(tenant, id, ct, async (conn, r) =>
         {
             if (!r.IsActive) throw Final(r, "move on");
+            if (r.Status == "paused") throw new UserError("ROLLOUT_PAUSED", "This rollout is paused. Resume it first, then move it on.", 409);
             await Audit(conn, tenant, actor, "rollout.promote", r.Key, new { rolloutId = r.Id, step = r.CurrentStep }, ct);
             return await Advance(conn, tenant, r, actor, "promoted", $"{actor} moved it on without waiting for the checks.", ct);
         });
@@ -430,12 +431,15 @@ public sealed class RolloutEngine(Db db, Publisher publisher)
         db.InTenantAsync(tenant, async conn =>
         {
             var candidateMode = r.Status == "shadow" ? "shadow" : "enforce";
-            var candidate = await Group(conn, r, r.ToVersion, candidateMode, latencySample, ct);
-            var baseline = r.FromVersion is { } fv ? await Group(conn, r, fv, "enforce", latencySample, ct) : new GroupStats(0, 0, []);
+            var candidate = await Group(conn, r, r.ToVersion, candidateMode, latencySample, ct, r.StepStartedAt);
+            // At 100 percent nobody is left on the old version, so its calls from this step are none. Its calls from the
+            // earlier steps of this rollout are the baseline then. Comparing with nothing would read as "blocks nothing".
+            var baselineSince = r.CurrentStep == "100" ? r.StartedAt : r.StepStartedAt;
+            var baseline = r.FromVersion is { } fv ? await Group(conn, r, fv, "enforce", latencySample, ct, baselineSince) : new GroupStats(0, 0, []);
             return (candidate, baseline);
         }, ct);
 
-    private static async Task<GroupStats> Group(NpgsqlConnection conn, Rollout r, int version, string mode, int sample, CancellationToken ct)
+    private static async Task<GroupStats> Group(NpgsqlConnection conn, Rollout r, int version, string mode, int sample, CancellationToken ct, DateTimeOffset sinceTime)
     {
         const string where = "WHERE environment_id = @e AND rule = @rule AND version = @v AND mode = @m AND time >= @since";
         void Bind(NpgsqlCommand c)
@@ -444,7 +448,7 @@ public sealed class RolloutEngine(Db db, Publisher publisher)
             c.Parameters.AddWithValue("rule", r.Key);
             c.Parameters.AddWithValue("v", version);
             c.Parameters.AddWithValue("m", mode);
-            c.Parameters.AddWithValue("since", r.StepStartedAt);
+            c.Parameters.AddWithValue("since", sinceTime);
         }
         int n, blocked;
         await using (var counts = new NpgsqlCommand($"SELECT count(*), count(*) FILTER (WHERE outcome = 'deny') FROM decisions {where}", conn))
