@@ -1,0 +1,50 @@
+{{- if .Values.monitoring.serviceMonitor }}
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: tollgate
+  labels:
+    {{- include "tollgate.labels" . | nindent 4 }}
+spec:
+  selector:
+    matchExpressions:
+      - { key: app.kubernetes.io/name, operator: In, values: [tollgate-relay, tollgate-sink] }
+  endpoints:
+    - { port: metrics, interval: 15s }
+{{- end }}
+{{- if .Values.monitoring.alerts }}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: tollgate
+  labels:
+    {{- include "tollgate.labels" . | nindent 4 }}
+spec:
+  groups:
+    - name: tollgate
+      rules:
+        - alert: TollgateRelayConnectionsNearLimit
+          expr: max(tollgate_relay_connections) > 22000
+          for: 5m
+          labels: { severity: warning }
+          annotations:
+            summary: A relay is above 22000 connections. The limit is 25000. Autoscaling should add relays.
+        - alert: TollgateDecisionsNotStored
+          expr: increase(tollgate_relay_decision_batches_failed_total[5m]) > 0
+          for: 5m
+          labels: { severity: critical }
+          annotations:
+            summary: Decision batches are failing to reach the queue. Gateways keep them and retry, but check Redpanda.
+        - alert: TollgateSinkWritesFailing
+          expr: increase(tollgate_sink_write_failures_total[10m]) > 5
+          labels: { severity: critical }
+          annotations:
+            summary: The decision sink cannot write to Postgres or ClickHouse. The queue is keeping the decisions.
+        - alert: TollgateAuthFailuresHigh
+          expr: rate(tollgate_relay_auth_failures_total[5m]) > 50
+          for: 10m
+          labels: { severity: warning }
+          annotations:
+            summary: Many requests with bad SDK keys. A revoked key may still be in use, or someone is probing.
+{{- end }}

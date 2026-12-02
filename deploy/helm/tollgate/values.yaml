@@ -1,0 +1,118 @@
+# Tollgate Scale mode. Every number here is a starting choice, not a measured capacity.
+# Measured results are in bench/results/.
+
+image:
+  registry: ""          # for example ghcr.io/your-org. Empty means local images such as tollgate/relay:dev
+  tag: dev
+  pullPolicy: IfNotPresent
+
+# Secrets. For a real install create the Secret yourself and set existingSecret to its name.
+# It needs these keys: postgres-app-password, postgres-relay-password, admin-token, compiler-token, judge-token, clickhouse-password.
+existingSecret: ""
+secrets:
+  postgresAppPassword: ""      # empty values are filled with random strings the first time
+  postgresRelayPassword: ""
+  adminToken: ""
+  compilerToken: ""
+  judgeToken: ""
+  clickhousePassword: ""
+
+# Where the data stores are. With dev.dependencies.enabled they are single copy StatefulSets in this release.
+# For a real install, point these at managed or operator run services and turn the dev copies off.
+postgres:
+  host: tollgate-postgres
+  port: 5432
+  database: tollgate
+  appUser: tollgate_app
+  relayUser: tollgate_relay
+redpanda:
+  brokers: tollgate-redpanda:9092
+  decisionsTopic: tollgate.decisions
+clickhouse:
+  url: http://tollgate-clickhouse:8123
+  database: tollgate
+  user: tollgate
+valkey:
+  addr: tollgate-valkey:6379
+
+dev:
+  dependencies:
+    enabled: true
+    storage: 2Gi
+
+components:
+  compiler:
+    replicas: 1                # one signer: the signing key lives on a volume. TODO(phase-6): key in a KMS or Key Vault.
+    image: tollgate/compiler
+    port: 8081
+    env:
+      - { name: TG_COMPILER_ADDR, value: "0.0.0.0:8081" }
+      - { name: TG_SIGNING_KEY_FILE, value: /data/signing-key.pem }
+    secretEnv:
+      - { name: TG_COMPILER_TOKEN, key: compiler-token }
+    dataVolume: true
+    resources: { requests: { cpu: 50m, memory: 64Mi }, limits: { memory: 256Mi } }
+  judge:
+    replicas: 1
+    image: tollgate/canary-judge
+    port: 8084
+    env:
+      - { name: TG_JUDGE_ADDR, value: "0.0.0.0:8084" }
+    secretEnv:
+      - { name: TG_JUDGE_TOKEN, key: judge-token }
+    resources: { requests: { cpu: 100m, memory: 128Mi }, limits: { memory: 512Mi } }
+  policyApi:
+    replicas: 2                # the controller inside takes a lock, so only one of them judges rollouts
+    image: tollgate/policy-api
+    port: 8080
+    env:
+      - { name: ASPNETCORE_URLS, value: "http://0.0.0.0:8080" }
+      - { name: TG_COMPILER_URL, value: "http://tollgate-compiler:8081" }
+      - { name: TG_JUDGE_URL, value: "http://tollgate-judge:8084" }
+    secretEnv:
+      - { name: TG_ADMIN_TOKEN, key: admin-token }
+      - { name: TG_COMPILER_TOKEN, key: compiler-token }
+      - { name: TG_JUDGE_TOKEN, key: judge-token }
+    databaseEnv: app
+    resources: { requests: { cpu: 200m, memory: 256Mi }, limits: { memory: 1Gi } }
+  relay:
+    replicas: 2                # KEDA changes this when keda.enabled is true
+    image: tollgate/relay
+    port: 8082
+    metricsPort: 9102
+    env:
+      - { name: TG_RELAY_ADDR, value: "0.0.0.0:8082" }
+      - { name: TG_RELAY_METRICS_ADDR, value: "0.0.0.0:9102" }
+      - { name: TG_RELAY_MAX_CONNS, value: "25000" }   # the design starts at 25k per relay. It is a limit, not a measured capacity.
+    databaseEnv: relay
+    queueEnv: true
+    valkeyEnv: true
+    resources: { requests: { cpu: 500m, memory: 512Mi }, limits: { memory: 2Gi } }
+  sink:
+    replicas: 2
+    image: tollgate/decision-sink
+    port: 8085
+    env:
+      - { name: TG_SINK_ADDR, value: "0.0.0.0:8085" }
+    databaseEnv: sink
+    queueEnv: true
+    clickhouseEnv: true
+    resources: { requests: { cpu: 200m, memory: 128Mi }, limits: { memory: 512Mi } }
+
+# Autoscaling with KEDA. Install KEDA first. Thresholds are starting choices.
+keda:
+  enabled: false
+  relay:
+    min: 2
+    max: 8
+    connectionsPerReplica: 20000     # scale out before the 25000 limit
+    prometheusAddress: http://prometheus-server.monitoring.svc:80
+  sink:
+    min: 1
+    max: 6
+    lagThreshold: 5000
+
+# Monitoring. These need the Prometheus Operator CRDs.
+monitoring:
+  serviceMonitor: false
+  alerts: false

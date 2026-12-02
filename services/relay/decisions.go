@@ -126,10 +126,13 @@ func (s *Server) decisions(w http.ResponseWriter, r *http.Request) {
 	// The relay's clock stamps the rows. A sender cannot backdate its own events.
 	if err := s.Sink.InsertDecisions(r.Context(), p, valid, time.Now()); err != nil {
 		s.cfg.Logger.Error("storing decisions failed", "err", err)
+		s.decisionBatchesFailed.Add(1)
 		w.Header().Set("Retry-After", "5")
 		writeJSON(w, 503, map[string]string{"code": "UNAVAILABLE", "message": "Could not store decisions right now. Keep them and retry."})
 		return
 	}
+	s.decisionsAccepted.Add(int64(len(valid)))
+	s.decisionsRejected.Add(int64(len(in.Decisions) - len(valid)))
 	writeJSON(w, 202, map[string]int{"accepted": len(valid), "rejected": len(in.Decisions) - len(valid)})
 }
 

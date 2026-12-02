@@ -1,0 +1,12 @@
+# A local Kubernetes cluster for Scale mode: one control plane and two workers.
+#   kind create cluster --config deploy/kind/kind-config.yaml --name tollgate
+# The second cluster (for the "second region" test in Phase 6) uses the same file with --name tollgate-b.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+nodes:
+  - role: control-plane
+    extraPortMappings:
+      - { containerPort: 30082, hostPort: 8082, listenAddress: "127.0.0.1", protocol: TCP }   # relay
+      - { containerPort: 30080, hostPort: 8080, listenAddress: "127.0.0.1", protocol: TCP }   # policy-api
+  - role: worker
+  - role: worker

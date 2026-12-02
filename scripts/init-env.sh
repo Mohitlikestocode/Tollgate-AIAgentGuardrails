@@ -5,6 +5,7 @@ rand() { head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n'; }
 # An older .env only gets the one secret added later. Nothing else is touched.
 if [ -f .env ]; then
   grep -q '^TG_JUDGE_TOKEN=' .env || echo "TG_JUDGE_TOKEN=$(rand)" >> .env
+  grep -q '^TG_CLICKHOUSE_PASSWORD=' .env || echo "TG_CLICKHOUSE_PASSWORD=$(rand)" >> .env
   exit 0
 fi
 umask 077
@@ -17,5 +18,6 @@ TG_ADMIN_TOKEN=$(rand)
 TG_COMPILER_TOKEN=$(rand)
 TG_AGENT_SECRET=$(rand)
 TG_JUDGE_TOKEN=$(rand)
+TG_CLICKHOUSE_PASSWORD=$(rand)
 ENV
 echo "Created .env with new random secrets."

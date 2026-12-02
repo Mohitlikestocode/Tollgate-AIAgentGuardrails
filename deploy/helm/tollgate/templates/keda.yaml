@@ -1,0 +1,39 @@
+{{- if .Values.keda.enabled }}
+{{- /* Relays scale on open connections, the decision sink on queue lag. Needs KEDA installed in the cluster. */ -}}
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: tollgate-relay
+  labels:
+    {{- include "tollgate.labels" . | nindent 4 }}
+spec:
+  scaleTargetRef:
+    name: tollgate-relay
+  minReplicaCount: {{ .Values.keda.relay.min }}
+  maxReplicaCount: {{ .Values.keda.relay.max }}
+  triggers:
+    - type: prometheus
+      metadata:
+        serverAddress: {{ .Values.keda.relay.prometheusAddress | quote }}
+        query: sum(tollgate_relay_connections)
+        threshold: {{ .Values.keda.relay.connectionsPerReplica | quote }}
+---
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: tollgate-sink
+  labels:
+    {{- include "tollgate.labels" . | nindent 4 }}
+spec:
+  scaleTargetRef:
+    name: tollgate-sink
+  minReplicaCount: {{ .Values.keda.sink.min }}
+  maxReplicaCount: {{ .Values.keda.sink.max }}
+  triggers:
+    - type: kafka
+      metadata:
+        bootstrapServers: {{ .Values.redpanda.brokers | quote }}
+        consumerGroup: tollgate-decision-sink
+        topic: {{ .Values.redpanda.decisionsTopic | quote }}
+        lagThreshold: {{ .Values.keda.sink.lagThreshold | quote }}
+{{- end }}

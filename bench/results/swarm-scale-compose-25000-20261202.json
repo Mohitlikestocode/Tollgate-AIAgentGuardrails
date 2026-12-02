@@ -1,0 +1,90 @@
+{
+  "connectLatencyMs": {
+    "P50": 6757,
+    "P95": 13059,
+    "P99": 13978,
+    "Max": 15506
+  },
+  "connectionsOpened": 24287,
+  "connectionsRequested": 25000,
+  "date": "2026-12-02T18:01:44Z",
+  "limits": [
+    "The load generator, the relay, policy-api, Postgres and the other services ran on one machine, so they competed for the same CPU and network.",
+    "Each connection is a plain HTTP event stream, not the full SDK.",
+    "Latency is measured from the moment the publish request was sent to the moment each connection read the new bundle's id line.",
+    "This is a measurement of this run only. It is not a capacity figure and not a guarantee.",
+    "Of 25000 connection attempts, 24287 opened. 713 failed on the load generator side and the cause was not investigated. The relay logged no errors. Convergence is counted only over the 24287 connections that opened.",
+    "The ramp took 23.9 s. An earlier run of 25000 on the same stack was thrown away because its first publish changed nothing, which made its first round meaningless. This file is the second run."
+  ],
+  "loadGenerator": {
+    "arch": "amd64",
+    "cpus": 18,
+    "go": "go1.27.4",
+    "os": "linux"
+  },
+  "note": "Scale compose stack inside WSL2 (Docker Engine, 18 logical CPUs, 7.6 GB RAM for the VM). One relay replica with TG_RELAY_MAX_CONNS=30000, decisions queue and Valkey enabled. Load generator ran in the same VM through the Docker port proxy.",
+  "rampSeconds": 23.870417831,
+  "rounds": [
+    {
+      "version": 7,
+      "converged": 24287,
+      "of": 24287,
+      "publishCallMs": 62.374,
+      "latencyMs": {
+        "P50": 313.689,
+        "P95": 540.349,
+        "P99": 554.8,
+        "Max": 559.338
+      }
+    },
+    {
+      "version": 8,
+      "converged": 24287,
+      "of": 24287,
+      "publishCallMs": 20.775,
+      "latencyMs": {
+        "P50": 365.048,
+        "P95": 636.263,
+        "P99": 655.027,
+        "Max": 658.716
+      }
+    },
+    {
+      "version": 9,
+      "converged": 24287,
+      "of": 24287,
+      "publishCallMs": 20.992,
+      "latencyMs": {
+        "P50": 232.602,
+        "P95": 528.326,
+        "P99": 556.235,
+        "Max": 567.217
+      }
+    },
+    {
+      "version": 10,
+      "converged": 24287,
+      "of": 24287,
+      "publishCallMs": 45.396,
+      "latencyMs": {
+        "P50": 294.836,
+        "P95": 807.3,
+        "P99": 809.683,
+        "Max": 810.838
+      }
+    },
+    {
+      "version": 11,
+      "converged": 24287,
+      "of": 24287,
+      "publishCallMs": 92.244,
+      "latencyMs": {
+        "P50": 292.08,
+        "P95": 394.921,
+        "P99": 398.64,
+        "Max": 399.932
+      }
+    }
+  ],
+  "tool": "bench/swarm"
+}

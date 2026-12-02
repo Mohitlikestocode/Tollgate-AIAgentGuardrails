@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -61,6 +62,9 @@ type Server struct {
 
 	mu    sync.Mutex
 	cache map[[32]byte]cached
+
+	// Counters for /metrics. They only go up.
+	authFailures, decisionsAccepted, decisionsRejected, decisionBatchesFailed atomic.Int64
 }
 
 type cached struct {
@@ -134,12 +138,14 @@ func (s *Server) authenticate(w http.ResponseWriter, r *http.Request) (Principal
 	secret := strings.TrimPrefix(auth, "Bearer ")
 	// Cheap shape checks first, so junk never reaches the database.
 	if !strings.HasPrefix(auth, "Bearer ") || !strings.HasPrefix(secret, "tg_live_") || len(secret) > 200 {
+		s.authFailures.Add(1)
 		writeJSON(w, 401, map[string]string{"code": "UNAUTHENTICATED", "message": "Send your SDK key as 'Authorization: Bearer tg_live_...'."})
 		return Principal{}, false
 	}
 	p, err := s.lookup(r.Context(), secret)
 	if err != nil {
 		if errors.Is(err, ErrUnauthorized) {
+			s.authFailures.Add(1)
 			writeJSON(w, 401, map[string]string{"code": "UNAUTHENTICATED", "message": "This SDK key is not valid. It may have been revoked."})
 		} else {
 			s.cfg.Logger.Error("key lookup failed", "err", err)

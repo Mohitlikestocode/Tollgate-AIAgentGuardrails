@@ -1,0 +1,101 @@
+# Scale mode on one machine: Lite plus a queue (Redpanda), a long history store (ClickHouse) and a shared cache (Valkey).
+# Start it with `make up-scale`. It is layered on top of docker-compose.yml.
+# Decisions go from the relay to Redpanda, and the decision sink writes them to Postgres and to ClickHouse.
+# This shows the Scale design on a laptop. It is not a sized or tuned deployment.
+x-go-service: &go-service
+  restart: unless-stopped
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+services:
+  redpanda:
+    image: docker.redpanda.com/redpandadata/redpanda:v24.3.7
+    command:
+      - redpanda
+      - start
+      - --mode=dev-container
+      - --smp=1
+      - --memory=512M
+      - --overprovisioned
+      - --kafka-addr=internal://0.0.0.0:9092,external://0.0.0.0:19092
+      - --advertise-kafka-addr=internal://redpanda:9092,external://127.0.0.1:19092
+    ports:
+      - "127.0.0.1:${REDPANDA_PORT:-19092}:19092"
+    volumes:
+      - redpanda:/var/lib/redpanda/data
+    healthcheck:
+      test: ["CMD-SHELL", "rpk cluster health | grep -q 'Healthy:.*true'"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  clickhouse:
+    image: clickhouse/clickhouse-server:24.8-alpine
+    environment:
+      CLICKHOUSE_USER: tollgate
+      CLICKHOUSE_PASSWORD: ${TG_CLICKHOUSE_PASSWORD:?run make up-scale, it creates .env}
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: "0"
+    ports:
+      - "127.0.0.1:${CLICKHOUSE_PORT:-18123}:8123"
+    volumes:
+      - clickhouse:/var/lib/clickhouse
+    ulimits:
+      nofile: { soft: 262144, hard: 262144 }
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8123/ping | grep -q Ok"]
+      interval: 3s
+      timeout: 4s
+      retries: 30
+
+  valkey:
+    image: valkey/valkey:8-alpine
+    command: ["valkey-server", "--save", "", "--appendonly", "no", "--maxmemory", "128mb", "--maxmemory-policy", "allkeys-lru"]
+    user: "999:999"          # already the valkey user, so the entrypoint does not try to switch users
+    read_only: true
+    tmpfs: ["/data"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  decision-sink:
+    <<: *go-service
+    build: { context: ../.., dockerfile: deploy/docker/go.Dockerfile, args: { CMD: services/decision-sink/cmd/decision-sink } }
+    image: tollgate/decision-sink:dev
+    depends_on:
+      redpanda: { condition: service_healthy }
+      clickhouse: { condition: service_healthy }
+      postgres: { condition: service_healthy }
+    environment:
+      TG_SINK_ADDR: 0.0.0.0:8085
+      TG_SINK_BROKERS: redpanda:9092
+      TG_SINK_DATABASE_URL: postgres://tollgate_relay:${TG_RELAY_PASSWORD}@postgres:5432/${POSTGRES_DB:-tollgate}
+      TG_SINK_CLICKHOUSE_URL: http://clickhouse:8123
+      TG_SINK_CLICKHOUSE_USER: tollgate
+      TG_SINK_CLICKHOUSE_PASSWORD: ${TG_CLICKHOUSE_PASSWORD}
+    healthcheck:
+      test: ["CMD", "/app", "healthcheck"]
+      interval: 3s
+      timeout: 4s
+      retries: 20
+
+  # The relay sends decisions to the queue and shares key lookups through Valkey.
+  relay:
+    depends_on:
+      redpanda: { condition: service_healthy }
+      valkey: { condition: service_healthy }
+    environment:
+      TG_RELAY_KAFKA_BROKERS: redpanda:9092
+      TG_RELAY_VALKEY_ADDR: valkey:6379
+      TG_RELAY_MAX_CONNS: "30000"      # a limit, not a measured capacity
+      TG_RELAY_METRICS_ADDR: 0.0.0.0:9102
+    ulimits:
+      nofile: { soft: 262144, hard: 262144 }
+
+volumes:
+  redpanda:
+  clickhouse:

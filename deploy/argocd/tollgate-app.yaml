@@ -1,0 +1,33 @@
+# Argo CD Application: keeps the cluster in step with the chart in this repository.
+# Replace repoURL with your fork. Secrets are not in Git: create the Secret "tollgate-secrets" first
+# (see deploy/README.md) and set existingSecret below.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: tollgate
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/[YOUR-ORG]/tollgate
+    targetRevision: main
+    path: deploy/helm/tollgate
+    helm:
+      valuesObject:
+        existingSecret: tollgate-secrets
+        image:
+          tag: dev
+        keda:
+          enabled: true
+        monitoring:
+          serviceMonitor: true
+          alerts: true
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: tollgate
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

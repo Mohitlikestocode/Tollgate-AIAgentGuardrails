@@ -13,7 +13,7 @@ PY ?= python
 # They fail, not skip, when the database is down, so a green make test means they ran.
 export TG_TEST_DATABASE ?= Host=127.0.0.1;Port=5433;Database=tollgate_test;Username=tg_test;Password=tg_test_pw
 
-.PHONY: demo e2e-lite help doctor up down test lint e2e bench test-go test-dotnet test-python test-web lint-go lint-dotnet lint-python lint-proto lint-web
+.PHONY: up-scale demo e2e-lite help doctor up down test lint e2e bench test-go test-dotnet test-python test-web lint-go lint-dotnet lint-python lint-proto lint-web
 
 help: ## Show targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | sed 's/:.*## /\t/' | column -t -s "$$(printf '\t')"
@@ -27,6 +27,10 @@ doctor: ## Check that the tools Tollgate needs are installed
 up: ## Start Lite mode: Postgres, compiler, policy-api, relay and the demo toolbox
 	@sh scripts/init-env.sh
 	$(COMPOSE) up -d --build --wait
+
+up-scale: ## Start Scale mode on one machine: Lite plus Redpanda, ClickHouse, Valkey and the decision sink
+	@sh scripts/init-env.sh
+	$(COMPOSE) -f deploy/compose/docker-compose.yml -f deploy/compose/docker-compose.scale.yml up -d --build --wait
 
 demo: ## Set up the demo: apply the example rules, publish them, make an SDK key, start the gateway (needs make up)
 	@sh scripts/demo.sh

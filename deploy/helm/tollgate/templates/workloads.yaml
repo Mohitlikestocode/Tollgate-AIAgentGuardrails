@@ -1,0 +1,160 @@
+{{- /* One Deployment, one Service and, for more than one replica, one PodDisruptionBudget for each entry in .Values.components. */ -}}
+{{- $root := . -}}
+{{- range $key, $c := .Values.components }}
+{{- $name := printf "tollgate-%s" ($key | lower) }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels:
+    app.kubernetes.io/name: {{ $name }}
+    {{- include "tollgate.labels" $root | nindent 4 }}
+spec:
+  {{- if not (and $root.Values.keda.enabled (eq $key "relay")) }}
+  replicas: {{ $c.replicas }}
+  {{- end }}
+  {{- if $c.dataVolume }}
+  strategy:
+    type: Recreate
+  {{- end }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: {{ $name }}
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: {{ $name }}
+        {{- include "tollgate.labels" $root | nindent 8 }}
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: {{ $key | lower }}
+          image: {{ include "tollgate.image" (list $root $c) | quote }}
+          imagePullPolicy: {{ $root.Values.image.pullPolicy }}
+          ports:
+            - { name: http, containerPort: {{ $c.port }} }
+            {{- if $c.metricsPort }}
+            - { name: metrics, containerPort: {{ $c.metricsPort }} }
+            {{- end }}
+          env:
+            {{- range $c.env }}
+            - { name: {{ .name }}, value: {{ .value | quote }} }
+            {{- end }}
+            {{- range $c.secretEnv }}
+            - name: {{ .name }}
+              valueFrom: { secretKeyRef: { name: {{ include "tollgate.secretName" $root }}, key: {{ .key }} } }
+            {{- end }}
+            {{- if eq (default "" $c.databaseEnv) "app" }}
+            - name: PG_PASSWORD
+              valueFrom: { secretKeyRef: { name: {{ include "tollgate.secretName" $root }}, key: postgres-app-password } }
+            - name: TG_DATABASE_URL
+              value: {{ printf "Host=%s;Port=%v;Database=%s;Username=%s;Password=$(PG_PASSWORD)" $root.Values.postgres.host $root.Values.postgres.port $root.Values.postgres.database $root.Values.postgres.appUser | quote }}
+            {{- end }}
+            {{- if eq (default "" $c.databaseEnv) "relay" }}
+            - name: PG_PASSWORD
+              valueFrom: { secretKeyRef: { name: {{ include "tollgate.secretName" $root }}, key: postgres-relay-password } }
+            - name: TG_RELAY_DATABASE_URL
+              value: {{ printf "postgres://%s:$(PG_PASSWORD)@%s:%v/%s" $root.Values.postgres.relayUser $root.Values.postgres.host $root.Values.postgres.port $root.Values.postgres.database | quote }}
+            {{- end }}
+            {{- if eq (default "" $c.databaseEnv) "sink" }}
+            - name: PG_PASSWORD
+              valueFrom: { secretKeyRef: { name: {{ include "tollgate.secretName" $root }}, key: postgres-relay-password } }
+            - name: TG_SINK_DATABASE_URL
+              value: {{ printf "postgres://%s:$(PG_PASSWORD)@%s:%v/%s" $root.Values.postgres.relayUser $root.Values.postgres.host $root.Values.postgres.port $root.Values.postgres.database | quote }}
+            {{- end }}
+            {{- if and $c.queueEnv (eq $key "relay") }}
+            - { name: TG_RELAY_KAFKA_BROKERS, value: {{ $root.Values.redpanda.brokers | quote }} }
+            - { name: TG_RELAY_KAFKA_TOPIC, value: {{ $root.Values.redpanda.decisionsTopic | quote }} }
+            {{- end }}
+            {{- if and $c.queueEnv (eq $key "sink") }}
+            - { name: TG_SINK_BROKERS, value: {{ $root.Values.redpanda.brokers | quote }} }
+            - { name: TG_SINK_TOPIC, value: {{ $root.Values.redpanda.decisionsTopic | quote }} }
+            {{- end }}
+            {{- if $c.valkeyEnv }}
+            - { name: TG_RELAY_VALKEY_ADDR, value: {{ $root.Values.valkey.addr | quote }} }
+            {{- end }}
+            {{- if $c.clickhouseEnv }}
+            - { name: TG_SINK_CLICKHOUSE_URL, value: {{ $root.Values.clickhouse.url | quote }} }
+            - { name: TG_SINK_CLICKHOUSE_DB, value: {{ $root.Values.clickhouse.database | quote }} }
+            - { name: TG_SINK_CLICKHOUSE_USER, value: {{ $root.Values.clickhouse.user | quote }} }
+            - name: TG_SINK_CLICKHOUSE_PASSWORD
+              valueFrom: { secretKeyRef: { name: {{ include "tollgate.secretName" $root }}, key: clickhouse-password } }
+            {{- end }}
+          readinessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 5
+            failureThreshold: 6
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+            initialDelaySeconds: 20
+            periodSeconds: 10
+            failureThreshold: 6
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          resources:
+            {{- toYaml $c.resources | nindent 12 }}
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+            {{- if $c.dataVolume }}
+            - { name: data, mountPath: /data }
+            {{- end }}
+      volumes:
+        - { name: tmp, emptyDir: {} }
+        {{- if $c.dataVolume }}
+        - name: data
+          persistentVolumeClaim: { claimName: {{ $name }}-data }
+        {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels:
+    app.kubernetes.io/name: {{ $name }}
+    {{- include "tollgate.labels" $root | nindent 4 }}
+spec:
+  selector:
+    app.kubernetes.io/name: {{ $name }}
+  ports:
+    - { name: http, port: {{ $c.port }}, targetPort: http }
+    {{- if $c.metricsPort }}
+    - { name: metrics, port: {{ $c.metricsPort }}, targetPort: metrics }
+    {{- end }}
+{{- if $c.dataVolume }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ $name }}-data
+  labels:
+    {{- include "tollgate.labels" $root | nindent 4 }}
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 100Mi
+{{- end }}
+{{- if gt (int $c.replicas) 1 }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "tollgate.labels" $root | nindent 4 }}
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: {{ $name }}
+{{- end }}
+{{- end }}

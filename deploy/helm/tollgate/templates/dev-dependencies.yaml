@@ -1,0 +1,180 @@
+{{- if .Values.dev.dependencies.enabled }}
+{{- /* Single copy data stores for trying Scale mode on kind. Not for production: no replication, no backups. */ -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: tollgate-postgres-init
+  labels:
+    {{- include "tollgate.labels" . | nindent 4 }}
+data:
+  20-app-roles.sh: |
+    {{- .Files.Get "files/20-app-roles.sh" | nindent 4 }}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: tollgate-postgres
+  labels:
+    {{- include "tollgate.labels" . | nindent 4 }}
+spec:
+  serviceName: tollgate-postgres
+  replicas: 1
+  selector:
+    matchLabels: { app.kubernetes.io/name: tollgate-postgres }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: tollgate-postgres }
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:17-alpine
+          ports: [{ name: pg, containerPort: 5432 }]
+          env:
+            - { name: POSTGRES_USER, value: tollgate }
+            - { name: POSTGRES_DB, value: {{ .Values.postgres.database | quote }} }
+            - { name: PGDATA, value: /var/lib/postgresql/data/pgdata }
+            - name: POSTGRES_PASSWORD
+              valueFrom: { secretKeyRef: { name: {{ include "tollgate.secretName" . }}, key: postgres-app-password } }
+            - name: TG_APP_PASSWORD
+              valueFrom: { secretKeyRef: { name: {{ include "tollgate.secretName" . }}, key: postgres-app-password } }
+            - name: TG_RELAY_PASSWORD
+              valueFrom: { secretKeyRef: { name: {{ include "tollgate.secretName" . }}, key: postgres-relay-password } }
+          readinessProbe:
+            exec: { command: [pg_isready, -U, tollgate] }
+            periodSeconds: 5
+          volumeMounts:
+            - { name: data, mountPath: /var/lib/postgresql/data }
+            - { name: init, mountPath: /docker-entrypoint-initdb.d }
+      volumes:
+        - name: init
+          configMap: { name: tollgate-postgres-init, defaultMode: 0555 }
+  volumeClaimTemplates:
+    - metadata: { name: data }
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources: { requests: { storage: {{ .Values.dev.dependencies.storage }} } }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: tollgate-postgres }
+spec:
+  selector: { app.kubernetes.io/name: tollgate-postgres }
+  ports: [{ name: pg, port: 5432, targetPort: pg }]
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: tollgate-redpanda
+  labels:
+    {{- include "tollgate.labels" . | nindent 4 }}
+spec:
+  serviceName: tollgate-redpanda
+  replicas: 1
+  selector:
+    matchLabels: { app.kubernetes.io/name: tollgate-redpanda }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: tollgate-redpanda }
+    spec:
+      containers:
+        - name: redpanda
+          image: docker.redpanda.com/redpandadata/redpanda:v24.3.7
+          args:
+            - redpanda
+            - start
+            - --mode=dev-container
+            - --smp=1
+            - --memory=1G
+            - --overprovisioned
+            - --kafka-addr=internal://0.0.0.0:9092
+            - --advertise-kafka-addr=internal://tollgate-redpanda:9092
+          ports: [{ name: kafka, containerPort: 9092 }]
+          readinessProbe:
+            exec: { command: [sh, -c, "rpk cluster health | grep -q 'Healthy:.*true'"] }
+            periodSeconds: 5
+          volumeMounts:
+            - { name: data, mountPath: /var/lib/redpanda/data }
+  volumeClaimTemplates:
+    - metadata: { name: data }
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources: { requests: { storage: {{ .Values.dev.dependencies.storage }} } }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: tollgate-redpanda }
+spec:
+  selector: { app.kubernetes.io/name: tollgate-redpanda }
+  ports: [{ name: kafka, port: 9092, targetPort: kafka }]
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: tollgate-clickhouse
+  labels:
+    {{- include "tollgate.labels" . | nindent 4 }}
+spec:
+  serviceName: tollgate-clickhouse
+  replicas: 1
+  selector:
+    matchLabels: { app.kubernetes.io/name: tollgate-clickhouse }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: tollgate-clickhouse }
+    spec:
+      containers:
+        - name: clickhouse
+          image: clickhouse/clickhouse-server:24.8-alpine
+          ports: [{ name: http, containerPort: 8123 }]
+          env:
+            - { name: CLICKHOUSE_USER, value: {{ .Values.clickhouse.user | quote }} }
+            - name: CLICKHOUSE_PASSWORD
+              valueFrom: { secretKeyRef: { name: {{ include "tollgate.secretName" . }}, key: clickhouse-password } }
+          readinessProbe:
+            httpGet: { path: /ping, port: http }
+            periodSeconds: 5
+          volumeMounts:
+            - { name: data, mountPath: /var/lib/clickhouse }
+  volumeClaimTemplates:
+    - metadata: { name: data }
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources: { requests: { storage: {{ .Values.dev.dependencies.storage }} } }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: tollgate-clickhouse }
+spec:
+  selector: { app.kubernetes.io/name: tollgate-clickhouse }
+  ports: [{ name: http, port: 8123, targetPort: http }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: tollgate-valkey
+  labels:
+    {{- include "tollgate.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app.kubernetes.io/name: tollgate-valkey }
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: tollgate-valkey }
+    spec:
+      containers:
+        - name: valkey
+          image: valkey/valkey:8-alpine
+          args: [valkey-server, --save, "", --appendonly, "no", --maxmemory, 128mb, --maxmemory-policy, allkeys-lru]
+          ports: [{ name: valkey, containerPort: 6379 }]
+          readinessProbe:
+            exec: { command: [valkey-cli, ping] }
+            periodSeconds: 5
+---
+apiVersion: v1
+kind: Service
+metadata: { name: tollgate-valkey }
+spec:
+  selector: { app.kubernetes.io/name: tollgate-valkey }
+  ports: [{ name: valkey, port: 6379, targetPort: valkey }]
+{{- end }}

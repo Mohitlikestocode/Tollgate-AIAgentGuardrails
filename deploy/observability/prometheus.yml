@@ -1,0 +1,12 @@
+# Prometheus scrape config for Tollgate Scale mode on one machine (compose) or any cluster without the Operator.
+# With the Prometheus Operator, set monitoring.serviceMonitor=true in the chart instead.
+global:
+  scrape_interval: 15s
+scrape_configs:
+  - job_name: tollgate-relay
+    static_configs:
+      - targets: ["relay:9102"]
+  - job_name: tollgate-decision-sink
+    static_configs:
+      - targets: ["decision-sink:8085"]
+# Alert rules are in the Helm chart (monitoring.alerts=true). Copy them from templates/monitoring.yaml if you run this file by itself.

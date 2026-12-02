@@ -4,6 +4,7 @@
 //	TG_RELAY_ADDR          listen address, default 127.0.0.1:8082. Set 0.0.0.0:8082 to accept outside clients.
 //	TG_RELAY_MAX_CONNS     connection limit, default 10000. It is a limit, not a measured capacity.
 //	TG_RELAY_MAX_CONNS_PER_KEY  limit per SDK key, default 0 (none). A fleet normally shares one key.
+//	TG_RELAY_METRICS_ADDR   optional: a private address for Prometheus metrics, for example 0.0.0.0:9102 inside a cluster
 //	TG_RELAY_VALKEY_ADDR    Scale mode: host:port of a Valkey that relays share for key lookups (optional)
 //	TG_RELAY_KAFKA_BROKERS  Scale mode: comma separated brokers. Decisions go to the queue instead of Postgres.
 //	TG_RELAY_KAFKA_TOPIC    queue topic for decisions, default tollgate.decisions
@@ -80,6 +81,12 @@ func main() {
 		defer ks.Close()
 		rs.Sink = ks
 		log.Info("decisions go to the queue", "topic", env("TG_RELAY_KAFKA_TOPIC", "tollgate.decisions"))
+	}
+	if maddr := os.Getenv("TG_RELAY_METRICS_ADDR"); maddr != "" {
+		// A separate listener, so the metrics are never on the port clients reach.
+		go func() {
+			_ = (&http.Server{Addr: maddr, Handler: rs.MetricsHandler(), ReadHeaderTimeout: 5 * time.Second}).ListenAndServe()
+		}()
 	}
 	srv := &http.Server{
 		Addr:              addr,
