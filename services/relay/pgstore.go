@@ -178,6 +178,34 @@ func (s *PgStore) Drain(ctx context.Context) ([]EnvUpdate, bool, error) {
 	return out, len(events) == DrainBatch, nil
 }
 
+// InsertDecisions stores a batch for the environment the key belongs to. Tenant and environment come from the
+// key, never from the request. COPY does not work with row-level security, so this uses a batch of inserts.
+func (s *PgStore) InsertDecisions(ctx context.Context, p Principal, events []DecisionEvent, now time.Time) error {
+	batch := &pgx.Batch{}
+	for _, e := range events {
+		batch.Queue(
+			"INSERT INTO decisions (time, tenant_id, environment_id, agent_id, tool, phase, rule, version, mode, outcome, reason, latency_us, trace_id) "+
+				"VALUES ($1, $2::uuid, $3::uuid, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)",
+			eventTime(e, now), p.TenantID, p.EnvironmentID, e.AgentID, e.Tool, e.Phase, e.Rule, e.Version, e.Mode, e.Outcome, e.Reason, e.LatencyUS, e.TraceID)
+	}
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	br := tx.SendBatch(ctx, batch)
+	for range events {
+		if _, err := br.Exec(); err != nil {
+			br.Close()
+			return err
+		}
+	}
+	if err := br.Close(); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
 // Changes listens for new events. It reconnects with a growing, jittered pause, and signals
 // after every reconnect so Sync catches up on anything it missed while the link was down.
 func (s *PgStore) Changes(ctx context.Context) <-chan struct{} {

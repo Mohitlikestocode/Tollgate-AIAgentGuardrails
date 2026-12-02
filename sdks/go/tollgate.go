@@ -8,7 +8,7 @@
 // bundle must be for this tenant and environment, and its version must be newer than the one held.
 // A bundle that fails any check is dropped and the last good one stays in place.
 //
-// TODO(phase-1): local evaluation of Cedar rules, content rules and budgets (the gateway shares it).
+// Check evaluates a call locally with the shared evaluator, so it needs no network.
 package tollgate
 
 import (
@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/tollgate/tollgate/services/compiler"
+	"github.com/tollgate/tollgate/services/evaluator"
 )
 
 // Name is the component name, used by tests and version output.
@@ -64,6 +65,7 @@ type Client struct {
 	keyID string
 	log   *slog.Logger
 
+	eval     *evaluator.Evaluator
 	current  atomic.Pointer[compiler.Bundle]
 	rejected atomic.Int64
 }
@@ -102,7 +104,7 @@ func New(o Options) (*Client, error) {
 	if o.BackoffMax <= 0 {
 		o.BackoffMax = 30 * time.Second
 	}
-	c := &Client{opts: o, pub: pub, keyID: compiler.KeyID(pub), log: o.Logger}
+	c := &Client{opts: o, pub: pub, keyID: compiler.KeyID(pub), log: o.Logger, eval: evaluator.New(nil)}
 	c.loadCache()
 	return c, nil
 }
@@ -117,6 +119,12 @@ func (c *Client) Version() uint64 {
 		return b.Version
 	}
 	return 0
+}
+
+// Check decides what happens to a tool call using the current bundle. With no bundle yet the call is allowed:
+// a new environment enforces nothing (observe mode). Every rule that ran is listed in the result's Decisions.
+func (c *Client) Check(call evaluator.Call) evaluator.Result {
+	return c.eval.Evaluate(c.current.Load(), call)
 }
 
 // Rejected counts bundles that failed a check.

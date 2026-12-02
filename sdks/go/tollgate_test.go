@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/tollgate/tollgate/services/compiler"
+	"github.com/tollgate/tollgate/services/evaluator"
 	"github.com/tollgate/tollgate/services/relay"
 )
 
@@ -409,5 +410,26 @@ func TestOptionsAreChecked(t *testing.T) {
 		if _, err := New(o); err == nil {
 			t.Errorf("%s must be refused", name)
 		}
+	}
+}
+
+func TestCheckUsesTheCurrentBundle(t *testing.T) {
+	w := newWorld(t)
+	c := w.client(nil)
+	call := evaluator.Call{AgentID: "a", Tool: "email.send", Phase: "request", Args: map[string]any{"to": "bob@example.com"}}
+	if r := c.Check(call); r.Outcome != evaluator.Allow {
+		t.Fatalf("with no bundle nothing is enforced: %+v", r)
+	}
+	rule := compiler.Spec{Type: compiler.TypeContentRule, Detectors: []string{"email_address"}, Action: "redact",
+		AppliesTo: compiler.AppliesTo{Tools: []string{"email.send"}, Phase: "request"}, FailureMode: compiler.FailClosed}
+	s := w.bundle(1, func(b *compiler.Bundle) {
+		b.Items = []compiler.Item{{Key: "pii", Baseline: &compiler.VersionRef{Version: 1, Spec: rule}, Mode: compiler.ModeEnforce}}
+	})
+	if err := c.install(s, false); err != nil {
+		t.Fatal(err)
+	}
+	r := c.Check(call)
+	if r.Outcome != evaluator.Redact || r.Args["to"] != "[REDACTED:email_address]" {
+		t.Fatalf("%+v", r)
 	}
 }

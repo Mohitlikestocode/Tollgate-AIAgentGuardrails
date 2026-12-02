@@ -33,6 +33,7 @@ builder.Services.AddHttpClient<ICompiler, HttpCompiler>(c =>
 builder.Services.AddSingleton<PolicyStore>();
 builder.Services.AddSingleton<Publisher>();
 builder.Services.AddSingleton<KeyStore>();
+builder.Services.AddSingleton<DecisionStore>();
 builder.WebHost.ConfigureKestrel(k => k.Limits.MaxRequestBodySize = MaxRequestBytes);
 
 var app = builder.Build();
@@ -157,6 +158,19 @@ v1.MapPost("/keys/{id:guid}/revoke", async (Guid id, HttpContext ctx, KeyStore k
     await keys.RevokeAsync(Db.DefaultTenant, id, "admin", ct)
         ? Results.NoContent()
         : Error(ctx, 404, "NOT_FOUND", "There is no such key."));
+
+// The decision log. Newest first. With after_id it returns newer rows, oldest first, so a tail can keep asking.
+v1.MapGet("/decisions", async (HttpContext ctx, DecisionStore store, CancellationToken ct) =>
+{
+    var q = ctx.Request.Query;
+    string Need(string k) => q[k].ToString() is { Length: > 0 } v ? v : throw new UserError("INVALID_REQUEST", $"The {k} query parameter is required.");
+    string? Opt(string k) => q[k].ToString() is { Length: > 0 } v ? v : null;
+    long? Num(string k) => Opt(k) is { } v ? (long.TryParse(v, out var n) && n >= 0 ? n : throw new UserError("INVALID_REQUEST", $"{k} must be a whole number.")) : null;
+    var limit = Num("limit") is { } l ? (int)Math.Min(l, int.MaxValue) : 100;
+    var rows = await store.QueryAsync(Db.DefaultTenant,
+        new DecisionQuery(Need("project"), Need("env"), Opt("agent"), Opt("tool"), Opt("outcome"), Opt("mode"), Num("after_id"), Num("before_id"), limit), ct);
+    return Results.Ok(new { items = rows });
+});
 
 // Runs a write once. With an Idempotency-Key, a retry gets the first answer back and the work is not repeated.
 // The hash covers method, path and body, so one key cannot be reused for a different request.

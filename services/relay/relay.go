@@ -11,6 +11,7 @@ package relay
 import (
 	"context"
 	"errors"
+	"time"
 )
 
 // Name is the component name, used by tests and version output.
@@ -45,6 +46,27 @@ var ErrUnauthorized = errors.New("unauthorized")
 // Store answers who a key belongs to.
 type Store interface {
 	Authenticate(ctx context.Context, secret string) (Principal, error)
+}
+
+// DecisionEvent is one check reported by a gateway or SDK. It describes the call and the verdict. It never
+// carries the call's arguments or results, so no personal data reaches the log.
+type DecisionEvent struct {
+	Time      *time.Time `json:"time,omitempty"` // optional: the relay uses its own clock if this is missing or far off
+	AgentID   string     `json:"agentId"`
+	Tool      string     `json:"tool"`
+	Phase     string     `json:"phase"`
+	Rule      string     `json:"rule"`
+	Version   int        `json:"version"`
+	Mode      string     `json:"mode"`
+	Outcome   string     `json:"outcome"`
+	Reason    string     `json:"reason"`
+	LatencyUS int64      `json:"latencyUs"`
+	TraceID   string     `json:"traceId"`
+}
+
+// Sink stores decisions for the environment a key belongs to.
+type Sink interface {
+	InsertDecisions(ctx context.Context, p Principal, events []DecisionEvent, now time.Time) error
 }
 
 // Source is where bundles come from.

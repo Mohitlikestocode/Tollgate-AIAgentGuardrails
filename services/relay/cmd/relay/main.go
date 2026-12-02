@@ -46,9 +46,11 @@ func main() {
 	hub := relay.NewHub(maxConns)
 	go relay.Sync(ctx, store, hub, 10*time.Second, log)
 
+	rs := relay.NewServer(store, hub, relay.Config{Logger: log})
+	rs.Sink = store
 	srv := &http.Server{
 		Addr:              addr,
-		Handler:           relay.NewServer(store, hub, relay.Config{Logger: log}).Handler(),
+		Handler:           rs.Handler(),
 		ReadHeaderTimeout: 5 * time.Second,
 		// No WriteTimeout: streams are long lived. Each write has its own deadline instead.
 	}

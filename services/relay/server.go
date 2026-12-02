@@ -50,6 +50,8 @@ type Server struct {
 	store Store
 	hub   *Hub
 	cfg   Config
+	// Sink receives decisions from gateways. Without one, the decisions endpoint answers 501.
+	Sink Sink
 
 	mu    sync.Mutex
 	cache map[[32]byte]cached
@@ -71,6 +73,7 @@ func NewServer(store Store, hub *Hub, cfg Config) *Server {
 //	GET /healthz      open
 //	GET /v1/stream    SSE, needs "Authorization: Bearer <sdk key>", resumes from Last-Event-ID
 //	GET /v1/bundle    the newest bundle as JSON with an ETag, for clients that poll
+//	POST /v1/decisions  gateways report decisions: {"decisions":[...]}, up to MaxDecisionBatch
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
@@ -79,6 +82,7 @@ func (s *Server) Handler() http.Handler {
 	})
 	mux.HandleFunc("GET /v1/stream", s.stream)
 	mux.HandleFunc("GET /v1/bundle", s.bundle)
+	mux.HandleFunc("POST /v1/decisions", s.decisions)
 	return mux
 }
 
