@@ -45,6 +45,28 @@ builder.Services.AddHttpClient<ICompiler, HttpCompiler>(c =>
 });
 builder.Services.AddSingleton<PolicyStore>();
 builder.Services.AddSingleton<Publisher>();
+builder.Services.AddSingleton<RolloutEngine>();
+builder.Services.AddSingleton<ConsoleStore>();
+
+// The rollout controller needs the canary judge. Without TG_JUDGE_URL rollouts still work, but only people move them.
+var judgeUrl = builder.Configuration["TG_JUDGE_URL"];
+if (!string.IsNullOrWhiteSpace(judgeUrl))
+{
+    var judgeToken = builder.Configuration["TG_JUDGE_TOKEN"];
+    if (string.IsNullOrWhiteSpace(judgeToken) || judgeToken.Length < 32)
+        throw new InvalidOperationException("Set TG_JUDGE_TOKEN to the secret the canary judge uses, at least 32 characters.");
+    builder.Services.AddHttpClient<IJudge, HttpJudge>(c =>
+    {
+        c.BaseAddress = new Uri(judgeUrl);
+        c.Timeout = TimeSpan.FromSeconds(15);
+        c.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", judgeToken);
+    });
+    // These are chosen intervals, not measured values. Tests and demos shorten them.
+    var tick = TimeSpan.FromMilliseconds(double.Parse(builder.Configuration["TG_CONTROLLER_TICK_MS"] ?? "2000"));
+    var every = TimeSpan.FromMilliseconds(double.Parse(builder.Configuration["TG_CONTROLLER_EVALUATE_MS"] ?? "10000"));
+    builder.Services.AddSingleton(new ControllerOptions(tick, every));
+    builder.Services.AddHostedService<RolloutController>();
+}
 builder.Services.AddSingleton<KeyStore>();
 builder.Services.AddSingleton<DecisionStore>();
 builder.WebHost.ConfigureKestrel(k => k.Limits.MaxRequestBodySize = MaxRequestBytes);
@@ -81,18 +103,17 @@ v1.AddEndpointFilter(async (inv, next) =>
     var header = inv.HttpContext.Request.Headers.Authorization.ToString();
     const string prefix = "Bearer ";
     var given = header.StartsWith(prefix, StringComparison.Ordinal) ? header[prefix.Length..] : "";
+    // A browser's EventSource cannot set headers, so the rollout watch stream also accepts the token as access_token.
+    // It is read only for that one kind of route, because a token in a URL can end up in logs.
+    var path = inv.HttpContext.Request.Path.Value ?? "";
+    if (given.Length == 0 && path.EndsWith("/watch", StringComparison.Ordinal))
+        given = inv.HttpContext.Request.Query["access_token"].ToString();
     var ok = CryptographicOperations.FixedTimeEquals(
         SHA256.HashData(Encoding.UTF8.GetBytes(given)), SHA256.HashData(Encoding.UTF8.GetBytes(adminToken)));
     return ok ? await next(inv) : Error(inv.HttpContext, 401, "UNAUTHENTICATED", "Send your admin token as 'Authorization: Bearer <token>'.");
 });
 
-v1.MapGet("/policies", async (PolicyStore store, CancellationToken ct) =>
-    Results.Ok(new { items = await store.ListAsync(Db.DefaultTenant, ct) }));
-
-v1.MapGet("/policies/{key}", async (string key, HttpContext ctx, PolicyStore store, CancellationToken ct) =>
-    await store.GetAsync(Db.DefaultTenant, key, ct) is { } p
-        ? Results.Ok(p)
-        : Error(ctx, 404, "NOT_FOUND", $"There is no rule called '{key}'."));
+v1.MapConsoleApi();
 
 // Create a rule or add a new version. Body: { "spec": "<policy YAML>" }.
 v1.MapPost("/policies", async (HttpContext ctx, PolicyStore store, Db db, CancellationToken ct) =>
