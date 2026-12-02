@@ -54,6 +54,7 @@ public sealed class DbFixture : IAsyncLifetime
     public FakeCompiler Compiler { get; } = new();
     public PolicyStore? Store { get; private set; }
     public Publisher? Publisher { get; private set; }
+    public RolloutEngine? Engine { get; private set; }
     /// <summary>The same database as the relay's own login role, which belongs to tg_relay.</summary>
     public NpgsqlDataSource? RelaySource { get; private set; }
     public Db? RelayDb { get; private set; }
@@ -67,6 +68,7 @@ public sealed class DbFixture : IAsyncLifetime
         Db = new Db(Source);
         Store = new PolicyStore(Db, Compiler);
         Publisher = new Publisher(Db, Compiler);
+        Engine = new RolloutEngine(Db, Publisher);
 
         var relay = new NpgsqlConnectionStringBuilder(cs) { Username = "tg_relay_test", Password = "tg_relay_test_pw" };
         RelaySource = NpgsqlDataSource.Create(relay.ConnectionString);

@@ -25,7 +25,10 @@ public sealed record LatestBundle(Guid TenantId, Guid EnvironmentId, long Versio
 /// </summary>
 public sealed class Publisher(Db db, ICompiler compiler)
 {
-    private sealed record Rule(Guid Id, string Key, int Latest, string LatestSpecJson, int? Enforced, string? EnforcedSpecJson);
+    /// <summary>An active rollout of a rule in this environment (ADR 0014).</summary>
+    private sealed record RolloutInfo(string Status, int StepIndex, string[] Steps, int? FromVersion, string? FromSpecJson, int ToVersion, string ToSpecJson);
+
+    private sealed record Rule(Guid Id, string Key, int Latest, string LatestSpecJson, int? Enforced, string? EnforcedSpecJson, RolloutInfo? Rollout);
 
     /// <summary>Runs inside a transaction the caller opened for this tenant. Returns the HTTP status and body.</summary>
     public async Task<(int Status, string Body)> PublishAsync(NpgsqlConnection conn, Guid tenant, string project, string environment, PublishRequest req, string author, CancellationToken ct)
@@ -62,6 +65,10 @@ public sealed class Publisher(Db db, ICompiler compiler)
         if (rules.Count == 0)
             throw new UserError("NOTHING_TO_PUBLISH", $"Project '{project}' has no rules yet.", 409);
 
+        // A rule in a rollout changes only through the rollout. Promoting or stopping it by hand would fight the controller.
+        if (enforce.Concat(unenforce).FirstOrDefault(k => rules.Any(r => r.Key == k && r.Rollout is not null)) is { } busy)
+            throw new UserError("ROLLOUT_ACTIVE", $"'{busy}' is in a rollout. Pause or roll the rollout back instead of enforcing it by hand.", 409);
+
         var known = rules.Select(r => r.Key).ToHashSet();
         if (enforce.Concat(unenforce).FirstOrDefault(k => !known.Contains(k)) is { } unknown)
             throw new UserError("INVALID_REQUEST", $"There is no rule called '{unknown}' in project '{project}'.");
@@ -77,7 +84,7 @@ public sealed class Publisher(Db db, ICompiler compiler)
 
         var items = BuildItems(rules);
         var enforced = rules.Count(r => r.Enforced is not null);
-        var watching = rules.Count(r => r.Enforced is null || r.Enforced < r.Latest);
+        var watching = rules.Count(r => r.Enforced is null || r.Enforced < r.Latest || r.Rollout is not null);
 
         // Nothing changed since the last bundle: do not mint a new version or send another event.
         var previous = await PreviousBundle(conn, envId, ct);
@@ -146,6 +153,20 @@ public sealed class Publisher(Db db, ICompiler compiler)
                 new() { ["version"] = version, ["spec"] = JsonNode.Parse(specJson)!["spec"]!.DeepClone() };
 
             var item = new JsonObject { ["key"] = r.Key };
+            if (r.Rollout is { } ro)
+            {
+                // The old enforced version is the baseline. The version being rolled out is the candidate. It is enforced
+                // for the first N percent of cohort buckets only while the rollout is in a percent step. In the shadow step,
+                // and while paused, it only runs for logging.
+                if (ro.FromVersion is { } fv) item["baseline"] = Ref(fv, ro.FromSpecJson!);
+                item["candidate"] = Ref(ro.ToVersion, ro.ToSpecJson);
+                var step = ro.Steps[Math.Clamp(ro.StepIndex, 0, ro.Steps.Length - 1)];
+                var percent = ro.Status == "canary" && int.TryParse(step, out var pct) ? pct : 0;
+                item["mode"] = percent > 0 ? "enforce" : "shadow";
+                item["percent"] = percent;
+                items.Add(item);
+                continue;
+            }
             if (r.Enforced is { } ev)
             {
                 item["baseline"] = ev == r.Latest ? Ref(r.Latest, r.LatestSpecJson) : Ref(ev, r.EnforcedSpecJson!);
@@ -167,18 +188,26 @@ public sealed class Publisher(Db db, ICompiler compiler)
     {
         var rules = new List<Rule>();
         await using var cmd = new NpgsqlCommand(
-            "SELECT g.id, g.key, v.version, v.spec_json::text, eg.enforced_version, ev.spec_json::text " +
+            "SELECT g.id, g.key, v.version, v.spec_json::text, eg.enforced_version, ev.spec_json::text, " +
+            "       ro.status, ro.step_index, ro.steps, ro.from_version, fv.spec_json::text, ro.to_version, tv.spec_json::text " +
             "FROM guardrails g JOIN projects p ON p.id = g.project_id " +
             "JOIN environment_guardrails eg ON eg.guardrail_id = g.id AND eg.environment_id = @e " +
             "JOIN LATERAL (SELECT version, spec_json FROM guardrail_versions WHERE guardrail_id = g.id ORDER BY version DESC LIMIT 1) v ON true " +
             "LEFT JOIN guardrail_versions ev ON ev.guardrail_id = g.id AND ev.version = eg.enforced_version " +
+            "LEFT JOIN rollouts ro ON ro.guardrail_id = g.id AND ro.environment_id = @e AND ro.status IN ('shadow', 'canary', 'paused') " +
+            "LEFT JOIN guardrail_versions fv ON fv.guardrail_id = g.id AND fv.version = ro.from_version " +
+            "LEFT JOIN guardrail_versions tv ON tv.guardrail_id = g.id AND tv.version = ro.to_version " +
             "WHERE p.name = @p ORDER BY g.key", conn);
         cmd.Parameters.AddWithValue("e", envId);
         cmd.Parameters.AddWithValue("p", project);
         await using var r = await cmd.ExecuteReaderAsync(ct);
         while (await r.ReadAsync(ct))
+        {
+            RolloutInfo? rollout = r.IsDBNull(6) ? null : new RolloutInfo(r.GetString(6), r.GetInt32(7), r.GetFieldValue<string[]>(8),
+                r.IsDBNull(9) ? null : r.GetInt32(9), r.IsDBNull(10) ? null : r.GetString(10), r.GetInt32(11), r.GetString(12));
             rules.Add(new Rule(r.GetGuid(0), r.GetString(1), r.GetInt32(2), r.GetString(3),
-                r.IsDBNull(4) ? null : r.GetInt32(4), r.IsDBNull(5) ? null : r.GetString(5)));
+                r.IsDBNull(4) ? null : r.GetInt32(4), r.IsDBNull(5) ? null : r.GetString(5), rollout));
+        }
         return rules;
     }
 

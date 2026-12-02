@@ -1,0 +1,166 @@
+using System.Net.Http.Json;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Npgsql;
+
+namespace Tollgate.PolicyApi;
+
+// ---- the judge's wire format. It matches the JSON of services/canary-judge. ----
+
+public sealed record JudgeGate(string Metric, double? Max, double? Min);
+
+public sealed record JudgeGroup(int Samples, int Blocked, [property: JsonPropertyName("latenciesUs")] IReadOnlyList<double> LatenciesUs);
+
+public sealed record JudgeRequest(IReadOnlyList<JudgeGate> Gates, int MinSamples, JudgeGroup Canary, JudgeGroup Baseline, int Look);
+
+public sealed record JudgeResult(string Metric, string Status, double? Value, double Limit, string Direction, int CanarySamples, int BaselineSamples, double? Low, double? High, string? Note);
+
+public sealed record JudgeResponse(IReadOnlyList<JudgeResult> Results, string Verdict);
+
+public interface IJudge
+{
+    Task<JudgeResponse> JudgeAsync(JudgeRequest request, CancellationToken ct = default);
+}
+
+public sealed class HttpJudge(HttpClient http) : IJudge
+{
+    public async Task<JudgeResponse> JudgeAsync(JudgeRequest request, CancellationToken ct = default)
+    {
+        var web = new JsonSerializerOptions(JsonSerializerDefaults.Web) { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull };
+        using var res = await http.PostAsJsonAsync("/v1/judge", request, web, ct);
+        if (!res.IsSuccessStatusCode)
+            throw new InvalidOperationException($"the judge answered {(int)res.StatusCode}: {await res.Content.ReadAsStringAsync(ct)}");
+        return await res.Content.ReadFromJsonAsync<JudgeResponse>(web, ct) ?? throw new InvalidOperationException("the judge sent an empty answer");
+    }
+}
+
+public sealed record ControllerOptions(TimeSpan Tick, TimeSpan EvaluateEvery);
+
+/// <summary>
+/// Judges every running rollout and moves it on, or rolls it back, by itself (ADR 0014). It holds a Postgres advisory lock
+/// for as long as it runs, so with several policy-api processes only one controller works at a time.
+/// A failure to reach the judge or the database never advances anything: the rollout simply waits for the next try.
+/// </summary>
+public sealed class RolloutController(NpgsqlDataSource source, RolloutEngine engine, IJudge judge, ControllerOptions options, ILogger<RolloutController> log) : BackgroundService
+{
+    private const long LockId = 7_246_002;
+    private readonly Dictionary<Guid, DateTimeOffset> _lastJudged = [];
+    private NpgsqlConnection? _lock;
+
+    /// <summary>True once this process holds the leader lock.</summary>
+    public bool IsLeader => _lock is not null;
+
+    protected override async Task ExecuteAsync(CancellationToken stop)
+    {
+        log.LogInformation("Rollout controller started. It judges every {Tick} ms and each rollout at most every {Every} ms.", (int)options.Tick.TotalMilliseconds, (int)options.EvaluateEvery.TotalMilliseconds);
+        while (!stop.IsCancellationRequested)
+        {
+            try
+            {
+                if (await EnsureLeaderAsync(stop)) await TickAsync(Db.DefaultTenant, stop);
+            }
+            catch (OperationCanceledException) when (stop.IsCancellationRequested) { break; }
+            catch (Exception e)
+            {
+                log.LogError(e, "Controller tick failed. Nothing was advanced. Trying again.");
+                await DropLockAsync();
+            }
+            try { await Task.Delay(options.Tick, stop); } catch (OperationCanceledException) { break; }
+        }
+        await DropLockAsync();
+    }
+
+    private async Task<bool> EnsureLeaderAsync(CancellationToken ct)
+    {
+        if (_lock is not null)
+        {
+            await using var ping = new NpgsqlCommand("SELECT 1", _lock); // fails if the connection, and so the lock, is gone
+            await ping.ExecuteScalarAsync(ct);
+            return true;
+        }
+        var conn = await source.OpenConnectionAsync(ct);
+        await using var cmd = new NpgsqlCommand("SELECT pg_try_advisory_lock(@k)", conn);
+        cmd.Parameters.AddWithValue("k", LockId);
+        if (await cmd.ExecuteScalarAsync(ct) is true)
+        {
+            _lock = conn;
+            log.LogInformation("This process is now the rollout controller.");
+            return true;
+        }
+        await conn.DisposeAsync(); // someone else is the controller
+        return false;
+    }
+
+    private async Task DropLockAsync()
+    {
+        if (_lock is null) return;
+        try { await _lock.DisposeAsync(); } catch { /* the lock goes with the connection */ }
+        _lock = null;
+    }
+
+    /// <summary>One pass over every running rollout. Public so tests can drive it without waiting.</summary>
+    public async Task TickAsync(Guid tenant, CancellationToken ct)
+    {
+        foreach (var r in await engine.ListAsync(tenant, null, activeOnly: true, ct))
+        {
+            try { await EvaluateAsync(tenant, r, ct); }
+            catch (Exception e) when (e is not OperationCanceledException)
+            {
+                log.LogError(e, "Could not judge rollout {Id} of {Key}. It stays where it is.", r.Id, r.Key);
+            }
+        }
+    }
+
+    private async Task EvaluateAsync(Guid tenant, Rollout r, CancellationToken ct)
+    {
+        var now = DateTimeOffset.UtcNow;
+        if ((now - r.StepStartedAt).TotalSeconds < r.MinDurationSeconds) return;
+        if (_lastJudged.TryGetValue(r.Id, out var last) && now - last < options.EvaluateEvery) return;
+        _lastJudged[r.Id] = now;
+
+        var (candidate, baseline) = await engine.StatsAsync(tenant, r, ct: ct);
+        var look = await engine.LooksAsync(tenant, r, ct) + 1;
+
+        if (r.Gates.Count == 0)
+        {
+            // No gates: nothing can fail, so the step ends once enough calls have been seen.
+            if (candidate.Samples >= r.MinSamples)
+                await engine.AutoAdvanceAsync(tenant, r.Id, r.Generation, $"There are no checks on this rule. {candidate.Samples} calls were seen.", ct);
+            return;
+        }
+
+        var response = await judge.JudgeAsync(new JudgeRequest(
+            r.Gates.Select(g => new JudgeGate(g.Metric, g.Max, g.Min)).ToList(), r.MinSamples,
+            new JudgeGroup(candidate.Samples, candidate.Blocked, candidate.LatenciesUs),
+            new JudgeGroup(baseline.Samples, baseline.Blocked, baseline.LatenciesUs), look), ct);
+
+        var rows = response.Results.Select(x => new GateResultRow(x.Metric, x.Status, x.Value, x.Limit, x.Direction, x.CanarySamples, x.BaselineSamples, now)).ToList();
+        await engine.RecordGateResultsAsync(tenant, r, rows, JsonSerializer.Serialize(new { look, verdict = response.Verdict, results = response.Results }), ct);
+
+        switch (response.Verdict)
+        {
+            case "fail":
+                var bad = response.Results.First(x => x.Status == "fail");
+                log.LogWarning("Rollout {Id} of {Key} failed a check at step {Step}: {Message}", r.Id, r.Key, r.CurrentStep, Describe(bad));
+                await engine.AutoFailAsync(tenant, r.Id, r.Generation, Describe(bad), new { look, result = bad, canary = candidate.Samples, baseline = baseline.Samples }, ct);
+                break;
+            case "pass":
+                await engine.AutoAdvanceAsync(tenant, r.Id, r.Generation, $"{candidate.Samples} calls on the new version and {baseline.Samples} on the old one were compared.", ct);
+                break;
+        }
+    }
+
+    /// <summary>A plain-language account of a failed gate, with the numbers.</summary>
+    public static string Describe(JudgeResult g)
+    {
+        var dir = g.Direction == "max" ? "over" : "under";
+        return g.Metric switch
+        {
+            "block_rate_delta" => $"{Points(g.Value)} more calls were blocked than before, {dir} the limit of {Points(g.Limit)} ({g.CanarySamples} calls on the new version, {g.BaselineSamples} on the old).",
+            "p99_latency_ms_delta" => $"The slowest 1 percent of checks became {g.Value:0.##} ms slower, {dir} the limit of {g.Limit:0.##} ms ({g.CanarySamples} checks on the new version).",
+            _ => $"{g.Metric} is {g.Value:0.####}, {dir} the limit of {g.Limit:0.####}.",
+        };
+    }
+
+    private static string Points(double? fraction) => fraction is { } f ? $"{f * 100:0.#} percentage points" : "an unknown amount";
+}
