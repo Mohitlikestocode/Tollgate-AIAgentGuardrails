@@ -283,6 +283,8 @@ public class ConsoleHttpTests : IClassFixture<ApiFactory>
         Assert.Contains(list.GetProperty("items").EnumerateArray(), i => i.GetProperty("label").GetString() == label);
         Assert.Equal(HttpStatusCode.BadRequest, (await c.PostAsync("/v1/changes", Json(new { env = "staging", kind = "policy_version", label = "x" }))).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await c.PostAsync("/v1/changes", Json(new { env = "staging", kind = "deploy" }))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await c.PostAsync("/v1/changes", Json(new { env = 5, kind = "deploy", label = "x" }))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await c.PostAsync("/v1/changes", Json(new { env = "staging", kind = "deploy", label = "x", changedAt = "not a date" }))).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await c.GetAsync("/v1/incidents/" + Guid.NewGuid())).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await _f.CreateClient().PostAsync("/v1/changes", Json(new { env = "staging", kind = "deploy", label = "x" }))).StatusCode);
     }

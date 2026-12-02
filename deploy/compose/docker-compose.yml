@@ -74,7 +74,10 @@ services:
       postgres: { condition: service_healthy }
       compiler: { condition: service_healthy }
       canary-judge: { condition: service_healthy }
+      ranker: { condition: service_healthy }
     environment:
+      TG_RANKER_URL: http://ranker:8095
+      TG_RANKER_TOKEN: ${TG_RANKER_TOKEN:?run make up, it creates .env}
       TG_JUDGE_URL: http://canary-judge:8084
       TG_JUDGE_TOKEN: ${TG_JUDGE_TOKEN:?run make up, it creates .env}
       TG_DATABASE_URL: Host=postgres;Port=5432;Database=${POSTGRES_DB:-tollgate};Username=tollgate_app;Password=${TG_APP_PASSWORD}
@@ -107,6 +110,40 @@ services:
       timeout: 4s
       retries: 20
 
+  classifier:
+    restart: unless-stopped
+    read_only: true
+    tmpfs: ["/tmp"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    build: { context: ../.., dockerfile: deploy/docker/classifier.Dockerfile }
+    image: tollgate/classifier:dev
+    environment:
+      TG_CLASSIFIER_TOKEN: ${TG_CLASSIFIER_TOKEN:?run make up, it creates .env}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8090/healthz', timeout=3)"]
+      interval: 3s
+      timeout: 4s
+      retries: 20
+      start_period: 3s
+
+  ranker:
+    restart: unless-stopped
+    read_only: true
+    tmpfs: ["/tmp"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    build: { context: ../.., dockerfile: deploy/docker/ranker.Dockerfile }
+    image: tollgate/ranker:dev
+    environment:
+      TG_RANKER_TOKEN: ${TG_RANKER_TOKEN:?run make up, it creates .env}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8095/healthz', timeout=3)"]
+      interval: 3s
+      timeout: 4s
+      retries: 20
+      start_period: 3s
+
   toolbox:
     <<: *go-service
     build: { context: ../.., dockerfile: deploy/docker/go.Dockerfile, args: { CMD: services/toolbox/cmd/toolbox } }
@@ -128,8 +165,11 @@ services:
     depends_on:
       relay: { condition: service_healthy }
       toolbox: { condition: service_healthy }
+      classifier: { condition: service_healthy }
     env_file: [./gateway/gateway.env]
     environment:
+      TG_CLASSIFIER_URL: http://classifier:8090
+      TG_CLASSIFIER_TOKEN: ${TG_CLASSIFIER_TOKEN:?run make up, it creates .env}
       TG_GATEWAY_CONFIG: /etc/tollgate/gateway.json
       TG_AGENT_SECRET: ${TG_AGENT_SECRET:?run make up, it creates .env}
     volumes:

@@ -11,9 +11,15 @@ import (
 	"time"
 )
 
-// MaxClassifierText is how much text is sent to the classifier. Longer text is cut, because the model only needs
-// the start of each part and a huge request would make the check slow.
-const MaxClassifierText = 20000
+// MaxClassifierText is the size of one window of text sent to the classifier, in characters.
+// Longer text is scored in overlapping windows and the highest score wins, so padding in front of an attack does not
+// hide it. Text that needs more than MaxClassifierWindows windows is refused (an error, so the rule's failure mode decides),
+// because a request that long is not ordinary tool output.
+const (
+	MaxClassifierText    = 20000
+	classifierStride     = 16000
+	MaxClassifierWindows = 10
+)
 
 // HTTPClassifier calls the classifier service (services/classifier, python -m tollgate_classifier.serve).
 // It has a short timeout. A slow or broken service is an error, and the rule's failure mode decides what happens.
@@ -38,11 +44,35 @@ type scoreResp struct {
 	Score float64 `json:"score"`
 }
 
-// Score asks the service for a score between 0 and 1.
+// Score asks the service for a score between 0 and 1. For long text it is the highest score of any window.
 func (h *HTTPClassifier) Score(model, text string) (float64, error) {
-	if len(text) > MaxClassifierText {
-		text = text[:MaxClassifierText]
+	runes := []rune(text)
+	if len(runes) <= MaxClassifierText {
+		return h.scoreOne(model, text)
 	}
+	if (len(runes)-MaxClassifierText+classifierStride-1)/classifierStride+1 > MaxClassifierWindows {
+		return 0, fmt.Errorf("classifier: text of %d characters is too long to check", len(runes))
+	}
+	best := 0.0
+	for start := 0; ; start += classifierStride {
+		end := start + MaxClassifierText
+		last := end >= len(runes)
+		if last {
+			end = len(runes)
+			start = max(0, end-MaxClassifierText) // the last window always reaches the end of the text
+		}
+		s, err := h.scoreOne(model, string(runes[start:end]))
+		if err != nil {
+			return 0, err
+		}
+		best = max(best, s)
+		if last {
+			return best, nil
+		}
+	}
+}
+
+func (h *HTTPClassifier) scoreOne(model, text string) (float64, error) {
 	body, _ := json.Marshal(scoreReq{Model: model, Text: text})
 	ctx, cancel := context.WithTimeout(context.Background(), h.Timeout)
 	defer cancel()

@@ -92,19 +92,28 @@ def test_psi_detects_shift_and_ignores_same():
     assert drift.drift_report(ref, rng.beta(4, 4, 2000))["retrain"] is True
 
 
+def _metrics(held=0.9, fpr=0.01, novel=0.8):
+    return {"metrics": {"held_out_families": {"recall": held}, "in_distribution": {"false_positive_rate": fpr}, "novel_family_recall": novel}}
+
+
 def test_pipeline_gates_and_policy(models, tmp_path):
-    out = tmp_path / "p.yaml"
-    # Same seed and size as v1, so the candidate equals its parent and every gate must pass.
-    rep = pipeline.run(models, "v2", "v1", out, seed=3, size=1500)
-    assert rep["passed"], rep
-    # A retrain on different data can fail a gate. When it does, no policy file may be written.
-    rep2 = pipeline.run(models, "v3", "v1", tmp_path / "q.yaml", seed=4, size=1500)
-    assert (tmp_path / "q.yaml").exists() == rep2["passed"]
-    text = out.read_text()
-    assert "model: tollgate-injection@v2" in text and "shadow" in text
-    # A candidate that is worse than its parent must not produce a policy.
-    parent = json.loads((models / "v1" / "meta.json").read_text())
-    bad = json.loads(json.dumps(parent))
-    bad["metrics"]["held_out_families"]["recall"] = 0.5
-    results = pipeline.gates(bad, parent)
-    assert not all(g["passed"] for g in results)
+    # A candidate trained exactly like its parent is refused: it would prove nothing.
+    with pytest.raises(ValueError):
+        pipeline.run(models, "v2", "v1", tmp_path / "p.yaml", seed=3, size=1500)
+    # A real retrain on other data writes a policy only when every gate passes.
+    rep = pipeline.run(models, "v3", "v1", tmp_path / "q.yaml", seed=4, size=1500)
+    assert (tmp_path / "q.yaml").exists() == rep["passed"]
+    assert "novel_family_recall_floor" in {g["gate"] for g in rep["gates"]}
+    if rep["passed"]:
+        text = (tmp_path / "q.yaml").read_text()
+        assert "model: tollgate-injection@v3" in text and "shadow" in text
+
+
+def test_gates_decide_on_the_novel_family_not_only_the_blend():
+    parent = _metrics()
+    assert all(g["passed"] for g in pipeline.gates(_metrics(), parent))
+    # Blended recall is fine, but the family that shares no wording fell by 10 points.
+    results = pipeline.gates(_metrics(novel=0.70), parent)
+    assert not next(g for g in results if g["gate"] == "novel_family_not_worse_than_parent")["passed"]
+    assert not next(g for g in pipeline.gates(_metrics(novel=0.5), None) if g["gate"] == "novel_family_recall_floor")["passed"]
+    assert not all(g["passed"] for g in pipeline.gates(_metrics(held=0.5), parent))

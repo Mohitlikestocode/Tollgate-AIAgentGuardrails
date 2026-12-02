@@ -50,7 +50,7 @@ def incident(seed: int, decoy_rate: float = 0.55) -> dict:
 
     # Time of each change, in minutes before the anomaly started.
     minutes_before = rng.uniform(3, 118, n_cand)
-    culprit_lag = float(rng.uniform(3, 60))
+    culprit_lag = float(rng.uniform(3, 118))  # same range as every other change, so age alone says nothing
     minutes_before[culprit] = culprit_lag
     # Decoys: in half of the incidents force one or two harmless changes to land after the culprit.
     if rng.random() < decoy_rate and n_cand > 2:

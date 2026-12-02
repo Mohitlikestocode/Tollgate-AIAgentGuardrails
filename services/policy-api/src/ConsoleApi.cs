@@ -299,12 +299,19 @@ public static class ConsoleApi
             using var reader = new StreamReader(ctx.Request.Body, Encoding.UTF8);
             var b = JsonNode.Parse(await reader.ReadToEndAsync(ct)) as JsonObject
                 ?? throw new UserError("INVALID_REQUEST", "Send {\"env\", \"kind\", \"label\", \"changedAt\", \"scope\"}.");
-            var env = b["env"]?.GetValue<string>() ?? throw new UserError("INVALID_REQUEST", "env is required.");
-            var kind = b["kind"]?.GetValue<string>() ?? throw new UserError("INVALID_REQUEST", "kind is required.");
-            var label = b["label"]?.GetValue<string>() ?? throw new UserError("INVALID_REQUEST", "label is required.");
-            var at = b["changedAt"] is { } t ? DateTimeOffset.Parse(t.GetValue<string>(), null, System.Globalization.DateTimeStyles.AssumeUniversal) : DateTimeOffset.UtcNow;
+            static string Text(JsonNode? n, string name, bool required)
+            {
+                if (n is null) return required ? throw new UserError("INVALID_REQUEST", $"{name} is required.") : "";
+                return n is JsonValue v && v.TryGetValue<string>(out var s) ? s : throw new UserError("INVALID_REQUEST", $"{name} must be text.");
+            }
+            var env = Text(b["env"], "env", true);
+            var kind = Text(b["kind"], "kind", true);
+            var label = Text(b["label"], "label", true);
+            var at = DateTimeOffset.UtcNow;
+            if (b["changedAt"] is { } t && !DateTimeOffset.TryParse(Text(t, "changedAt", true), null, System.Globalization.DateTimeStyles.AssumeUniversal, out at))
+                throw new UserError("INVALID_REQUEST", "changedAt must be a date and time such as 2026-12-02T09:40:00Z.");
             var scope = b["scope"] is { } sc ? JsonDocument.Parse(sc.ToJsonString()).RootElement.Clone() : default;
-            var id = await insights.AddChangeAsync(Db.DefaultTenant, env, kind, label, at, scope, b["source"]?.GetValue<string>() ?? "", ct);
+            var id = await insights.AddChangeAsync(Db.DefaultTenant, env, kind, label, at, scope, Text(b["source"], "source", false), ct);
             return Results.Json(new { id }, Web, statusCode: 201);
         });
         v1.MapGet("/changes", async (HttpContext ctx, InsightsStore insights, CancellationToken ct) =>

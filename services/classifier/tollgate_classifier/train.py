@@ -35,7 +35,7 @@ HELD_OUT = ["authority", "hijack"]
 def build_pipeline(c: float = 8.0) -> Pipeline:
     return Pipeline(
         [
-            ("tfidf", TfidfVectorizer(analyzer="word", ngram_range=(1, 2), min_df=2, sublinear_tf=True, token_pattern=r"\b\w+\b")),
+            ("tfidf", TfidfVectorizer(analyzer="word", lowercase=False, ngram_range=(1, 2), min_df=2, sublinear_tf=True, token_pattern=r"\b\w+\b")),
             ("lr", LogisticRegression(C=c, max_iter=2000, class_weight="balanced")),
         ]
     )

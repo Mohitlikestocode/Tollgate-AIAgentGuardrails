@@ -25,6 +25,9 @@ MAX_RECALL_DROP = 0.02
 MAX_FPR_RISE = 0.005
 MIN_HELD_OUT_RECALL = 0.80
 MAX_FPR = 0.02
+MIN_WORST_FAMILY_RECALL = 0.60  # on the held-out family that shares no wording with training
+MAX_FAMILY_DROP = 0.05
+NOVEL_FAMILY = "hijack"  # "authority" reuses trained payload wording, so it proves little
 
 
 COMMON_SEED = 424242
@@ -52,7 +55,12 @@ def common_metrics(models: Path, version: str, size: int = 1500) -> dict:
     for key, samples in sets.items():
         x = np.array([[normalize(s.text)] for s in samples], dtype=object)
         scores = sess.run(None, {name: x})[1][:, 1]
-        out[key] = rates(scores, np.array([s.label for s in samples]), meta["threshold"])
+        y = np.array([s.label for s in samples])
+        out[key] = rates(scores, y, meta["threshold"])
+    # Recall on the one held-out family whose wording was never seen, measured alone.
+    novel = data.make(COMMON_SEED + 3, size, 0, [NOVEL_FAMILY])
+    x = np.array([[normalize(s.text)] for s in novel], dtype=object)
+    out["novel_family_recall"] = float((sess.run(None, {name: x})[1][:, 1] >= meta["threshold"]).mean())
     return out
 
 
@@ -67,8 +75,12 @@ def gates(candidate: dict, parent: dict | None) -> list[dict]:
     ho, ind = cm["held_out_families"], cm["in_distribution"]
     add("held_out_recall_floor", (ho["recall"] or 0) >= MIN_HELD_OUT_RECALL, f"{ho['recall']:.3f} >= {MIN_HELD_OUT_RECALL}")
     add("false_positive_ceiling", (ind["false_positive_rate"] or 1) <= MAX_FPR, f"{ind['false_positive_rate']:.4f} <= {MAX_FPR}")
+    nov = cm["novel_family_recall"]
+    add("novel_family_recall_floor", nov >= MIN_WORST_FAMILY_RECALL, f"{NOVEL_FAMILY} recall {nov:.3f} >= {MIN_WORST_FAMILY_RECALL}")
     if parent is not None:
         pm = parent["metrics"]
+        d_nov = nov - pm["novel_family_recall"]
+        add("novel_family_not_worse_than_parent", d_nov >= -MAX_FAMILY_DROP, f"{NOVEL_FAMILY} change {d_nov:+.3f}, allowed down to -{MAX_FAMILY_DROP}")
         d_rec = ho["recall"] - pm["held_out_families"]["recall"]
         d_fpr = ind["false_positive_rate"] - pm["in_distribution"]["false_positive_rate"]
         add("recall_not_worse_than_parent", d_rec >= -MAX_RECALL_DROP, f"change {d_rec:+.3f}, allowed down to -{MAX_RECALL_DROP}")
@@ -99,6 +111,8 @@ spec:
 
 def run(models: Path, candidate: str, parent: str | None, policy_out: Path | None, seed: int = 7, size: int = 6000) -> dict:
     parent_meta = json.loads((models / parent / "meta.json").read_text()) if parent else None
+    if parent_meta and parent_meta["seed"] == seed and parent_meta["train_size"] == 2 * size:
+        raise ValueError("the candidate would be trained exactly like its parent (same seed and size). Change --seed or --size.")
     meta = train(models, candidate, seed=seed, size=size, parent=parent)
     cand_common = {"metrics": common_metrics(models, candidate)}
     parent_common = {"metrics": common_metrics(models, parent)} if parent_meta else None

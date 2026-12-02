@@ -55,6 +55,16 @@ public class DetectorTests
     }
 
     [Fact]
+    public void AnOldIncidentStillResolvesFromItsStoredLine()
+    {
+        // Only 8 buckets are left in view and all of them are after the incident began. The stored line is enough.
+        var s = Series((8, 0.04, 200));
+        Assert.True(Detector.Calm(s, 0.09));
+        Assert.False(Detector.Calm(Series((8, 0.20, 200)), 0.09));
+        Assert.False(Detector.Calm(Series((8, 0.04, 5)), 0.09)); // too few calls to say
+    }
+
+    [Fact]
     public void CalmNeedsTheNewestBucketsBackUnderTheLine()
     {
         var s = Series((28, 0.04, 200), (4, 0.20, 200), (4, 0.04, 200));
@@ -245,6 +255,26 @@ public class InsightsTests(DbFixture fx) : IClassFixture<DbFixture>
         // Another tenant sees none of it.
         var other = await fx.NewTenantAsync();
         Assert.Empty(await s.ChangesAsync(other, "prod", DateTimeOffset.UtcNow.AddHours(-1)));
+    }
+
+    [NeedsDbFact]
+    public async Task AnUnknownIdFromTheRankerCannotBreakTheIncident()
+    {
+        var t = await fx.NewTenantAsync();
+        var now = DateTimeOffset.UtcNow;
+        var (culprit, env) = await RolloutAsync(t, now, minutesAgo: 60);
+        await History(t, env, now, culprit + "-g1", culprit + "-g2", culprit, badFrom: 28);
+        var id = await Store(new GhostRanker()).RunAsync(t, "prod", now);
+        Assert.NotNull(id);
+        var inc = JsonSerializer.SerializeToElement(await Store().GetAsync(t, id!.Value));
+        Assert.Equal(culprit, inc.GetProperty("suspects")[0].GetProperty("policyKey").GetString()); // the missing candidate was put back
+    }
+
+    private sealed class GhostRanker : IRanker
+    {
+        public string Name => "model";
+        public Task<IReadOnlyList<RankedSuspect>> RankAsync(IReadOnlyList<RankCandidate> candidates, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<RankedSuspect>>([new RankedSuspect("ghost", 1, "made up")]);
     }
 
     private sealed class DownRanker : IRanker

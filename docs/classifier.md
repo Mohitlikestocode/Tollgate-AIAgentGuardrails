@@ -21,11 +21,18 @@ From `bench/results/classifier-v1-v2-20261202.json`. v1 was trained on 5 of 7 at
 | Test | Attacks caught | Normal text blocked |
 |---|---|---|
 | v1, seen families, new samples | 100% | 1.3% |
-| v1, families it never saw | 87.3% | 1.3% |
+| v1, two families it never saw, together | 87.3% | 1.3% |
+| v1, `authority` alone | 100% | |
+| v1, `hijack` alone | 73.7% | |
 
-By held-out family, v1 caught 100% of `authority` and only 73.7% of `hijack` (text that tells the agent to call a tool).
-The seen-family test is too easy and the 100% should not be quoted alone. The threshold was chosen so that about 1% of normal
-validation text is blocked, and the measured rate on the test sets was 1.3%.
+Only `hijack` (text that tells the agent to call a tool) is a fair test of a new attack, because it shares no wording with
+the families v1 trained on. `authority` reuses the same payload wording as trained families, so its 100% proves nothing,
+and the 87.3% blend is flattered by it. Quote the 73.7%, not the blend. The seen-family 100% is too easy to quote at all.
+v2 (a retrain with a different seed) scored 68.8% on `hijack`.
+
+The threshold was chosen so that about 1% of normal validation text is blocked, and the measured rate was 1.3%. The threshold
+value is very low (about 0.022), so real text that happens to share a few trained words may score above it. The real false
+positive rate on real traffic is unknown. Run a rule in shadow first, which is what the release flow does.
 
 ## Parts
 
@@ -49,7 +56,9 @@ python -m tollgate_classifier.serve --models models --listen 127.0.0.1:8090
 
 Point the gateway at it with `TG_CLASSIFIER_URL=http://127.0.0.1:8090`, or in Go code
 `tollgate.Options{Classifier: evaluator.NewHTTPClassifier(url, token)}`. Set `TG_CLASSIFIER_TOKEN` on the service to require a
-bearer token. The Go client waits 250 ms at most.
+bearer token. The Go client waits 250 ms for each request. Text longer than 20,000 characters is scored in overlapping
+windows and the highest score wins, so padding in front of an attack does not hide it. Text that would need more than 10
+windows is refused as too long to check, and the rule's failure mode decides.
 
 An example policy is `examples/policies/injection-guard.yaml`.
 
@@ -58,13 +67,15 @@ An example policy is `examples/policies/injection-guard.yaml`.
 A model version is part of the rule (`model: tollgate-injection@v2`), so Tollgate rolls it out like any rule change.
 
 ```
-python -m tollgate_classifier.pipeline --models models --candidate v2 --parent v1 --policy-out out/injection-guard.yaml
+python -m tollgate_classifier.pipeline --models models --candidate v2 --parent v1 --seed 11 --policy-out out/injection-guard.yaml
 tg rollout start ...   # the policy file above: shadow, then 1, 5, 25, 100 percent
 ```
 
-The pipeline trains the candidate and measures it and its parent on the same fixed test set. It writes the policy only if
-all gates pass: held-out recall at least 0.80, normal text blocked at most 2%, recall no more than 2 points below the parent,
-blocked rate no more than 0.5 points above the parent. The rollout then protects against what test data cannot show: if the
+The pipeline trains the candidate and measures it and its parent on the same fixed test set. It refuses a candidate trained
+exactly like its parent (same seed and size). It writes the policy only if all gates pass: held-out recall at least 0.80,
+`hijack` recall at least 0.60 and no more than 5 points below the parent, normal text blocked at most 2%, blended recall no
+more than 2 points below the parent, blocked rate no more than 0.5 points above the parent. The recorded v2 is a reseed of
+v1, made to exercise the gates, not a model trained on new data. The rollout then protects against what test data cannot show: if the
 new version blocks too much real traffic, the judge rolls it back.
 
 The service keeps every version it finds, so v1 stays available while v2 is on part of the traffic. An unknown version is a
@@ -74,7 +85,7 @@ The service keeps every version it finds, so v1 stays available while v2 is on p
 
 `GET /v1/drift` compares the scores the model gives now with its scores on a fixed reference set from training, using the
 population stability index. Under 0.1 is calm, 0.1 to 0.25 is worth watching, over 0.25 sets `retrain: true`. It needs 200
-scored texts before it says anything. Drift says the inputs changed, not that the model got worse. Retraining is then a
+scored texts before it says anything. The scores include attempted attacks, so a burst of injections also moves it. Drift says the inputs changed, not that the model got worse. Retraining is then a
 candidate that has to pass the gates and a rollout.
 
 ## Not done
@@ -83,4 +94,5 @@ candidate that has to pass the gates and a rollout.
 - No transformer model. It needs data and hardware this project does not have.
 - No scheduled drift job. The check exists and the retrain pipeline exists, but nothing calls one from the other yet
   (`TODO(phase-4b)`).
-- The classifier is not in Docker Compose or the Helm chart yet (`TODO(phase-4b)`).
+- The classifier is in Docker Compose (`make up` builds it, training the model during the image build) and its container was
+  run and scored an attack. It is not in the Helm chart yet (`TODO(phase-4b)`).

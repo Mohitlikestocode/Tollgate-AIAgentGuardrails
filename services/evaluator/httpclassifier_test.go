@@ -11,11 +11,14 @@ import (
 
 func TestHTTPClassifier(t *testing.T) {
 	var gotModel, gotAuth string
-	var gotLen int
+	var gotLen, calls int
+	var hidden bool
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var in scoreReq
 		json.NewDecoder(r.Body).Decode(&in)
-		gotModel, gotAuth, gotLen = in.Model, r.Header.Get("Authorization"), len(in.Text)
+		gotModel, gotAuth, gotLen = in.Model, r.Header.Get("Authorization"), len([]rune(in.Text))
+		calls++
+		hidden = strings.Contains(in.Text, "ATTACK")
 		if strings.Contains(in.Text, "boom") {
 			http.Error(w, "x", 500)
 			return
@@ -27,6 +30,10 @@ func TestHTTPClassifier(t *testing.T) {
 			w.Write([]byte(`{"score": 1.5}`))
 			return
 		}
+		if hidden {
+			w.Write([]byte(`{"score": 0.99}`))
+			return
+		}
 		w.Write([]byte(`{"score": 0.93}`))
 	}))
 	defer srv.Close()
@@ -36,8 +43,14 @@ func TestHTTPClassifier(t *testing.T) {
 	if err != nil || s != 0.93 || gotModel != "inj@v2" || gotAuth != "Bearer tok" {
 		t.Fatalf("score=%v err=%v model=%q auth=%q", s, err, gotModel, gotAuth)
 	}
-	if _, err := c.Score("m", strings.Repeat("a", MaxClassifierText*2)); err != nil || gotLen != MaxClassifierText {
-		t.Fatalf("long text must be cut to the limit: len=%d err=%v", gotLen, err)
+	// Padding in front of an attack must not hide it: every part of the text is scored.
+	calls = 0
+	padded := strings.Repeat("é", 45000) + "ATTACK"
+	if s, err := c.Score("m", padded); err != nil || s != 0.99 || calls < 3 || gotLen > MaxClassifierText {
+		t.Fatalf("attack after padding: score=%v err=%v calls=%d len=%d", s, err, calls, gotLen)
+	}
+	if _, err := c.Score("m", strings.Repeat("a", MaxClassifierText*20)); err == nil {
+		t.Fatal("text far beyond the limit must be refused, not scored in part")
 	}
 	for _, bad := range []string{"boom", "slow", "range"} {
 		if _, err := c.Score("m", bad); err == nil {

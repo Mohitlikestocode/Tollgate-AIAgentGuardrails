@@ -86,6 +86,10 @@ def make_handler(reg: Registry, token: str):
         def _send(self, code: int, body: dict):
             raw = json.dumps(body).encode()
             self.send_response(code)
+            if code >= 400:
+                # The body may be unread, so the connection cannot be reused safely.
+                self.send_header("Connection", "close")
+                self.close_connection = True
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(raw)))
             self.end_headers()
@@ -95,7 +99,7 @@ def make_handler(reg: Registry, token: str):
             if not token:
                 return True
             got = self.headers.get("Authorization", "")
-            return hmac.compare_digest(got, "Bearer " + token)
+            return hmac.compare_digest(got.encode("utf-8", "replace"), ("Bearer " + token).encode())
 
         def do_GET(self):
             if self.path == "/healthz":

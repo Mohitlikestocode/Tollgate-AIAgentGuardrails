@@ -20,18 +20,29 @@ training and validation), with 4 to 12 candidate changes each.
 
 | Method | Cause ranked first | Cause in top 3 |
 |---|---|---|
-| Trained ranker (LightGBM LambdaRank) | 85.0% | 98.7% |
-| Blame the most recent change | 10.0% | 56.7% |
+| Trained ranker (LightGBM LambdaRank) | 78.0% | 96.7% |
+| Blame the most recent change | 5.7% | 31.3% |
 | Blame the change whose own calls moved most (no model) | 58.0% | 87.7% |
 
-The ranker's gain over "most recent change" in the top 3 is 36 to 48 points (95% bootstrap interval on these 300 incidents).
+The ranker's gain over "most recent change" in the top 3 is 60 to 71 points (95% bootstrap interval on these 300 incidents).
+The most recent change does worse than a random pick because the lab forces a harmless change after the culprit in 55% of
+incidents. With that switched off, the same test gives the ranker 76.7% first and 95.7% top 3, and the most recent change
+12.7% first and 38.0% top 3. Both runs are in the result file. Scoring one incident takes about 0.15 ms in the Python
+process, not counting the HTTP call.
 
-The "most recent change" baseline looks bad partly because the lab forces a harmless change after the culprit in 55% of
-incidents. With that switched off, the same test gives the ranker 82.0% first and 98.3% top 3, and the most recent change
-25.3% first and 67.3% top 3. Both runs are in the result file. Scoring one incident takes about 0.5 ms.
+An earlier run drew the culprit's age from a narrower range than the other changes, so age alone leaked the answer. It was
+fixed (same range for all) and the ranker retrained. The numbers above are after the fix.
 
 The strongest signal is the **difference in differences**: how much the change's own calls moved compared with all other
 calls. It is the same idea as the cohort comparison in a rollout.
+
+## Known gaps between the lab and live
+
+- The detector counts rule decisions, not distinct calls (the table holds one row for each rule that looked at a call). Adding
+  a rule that allows everything lowers the measured share. The text says "blocked calls" for readability.
+- A rollout's percentage is read when the incident is raised, not when the anomaly began. In the lab it is the share live
+  during the incident. Deploys and config changes are always 100% live, while the lab gives any kind a rollout percentage.
+- The incident worker watches the default tenant only.
 
 ## How it works
 
@@ -78,4 +89,5 @@ Then start the API with `TG_RANKER_URL=http://127.0.0.1:8095`. Set `TG_RANKER_TO
 - No agent that writes a brief with a language model. The sentences are templates.
 - The console button "Undo that change" is demo only. Rolling back a suspect is a normal `tg rollout rollback`.
 - The Go `insights-ingest` stub is unused. Reported changes go straight to the API (`TODO(phase-5b)`: remove or use it).
-- Not wired into Docker Compose or the Helm chart yet (`TODO(phase-5b)`).
+- The ranker is in Docker Compose (trained during the image build) and the API is pointed at it there. The full Compose
+  stack was not brought up with it in this session, only the ranker image was run. Not in the Helm chart yet (`TODO(phase-5b)`).

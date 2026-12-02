@@ -60,7 +60,14 @@ public static class Detector
         return new Anomaly(buckets[start].Start, p, (double)run.Sum(x => x.Bad) / Math.Max(1, run.Sum(x => x.Total)), line, run.Count);
     }
 
-    /// <summary>True when the newest buckets are back under the line that normal sets.</summary>
+    /// <summary>True when the newest buckets are back under the line stored when the incident opened.</summary>
+    public static bool Calm(IReadOnlyList<Bucket> buckets, double line)
+    {
+        var recent = buckets.TakeLast(MinRun).ToList();
+        return recent.Count >= MinRun && recent.All(x => x.Total >= MinPerBucket && x.Rate <= line);
+    }
+
+    /// <summary>For an incident opened before the line was stored: derive it from the buckets before the start, if any remain.</summary>
     public static bool Calm(IReadOnlyList<Bucket> buckets, DateTimeOffset incidentStart)
     {
         var before = buckets.Where(x => x.Start < incidentStart && x.Total >= MinPerBucket).ToList();
@@ -152,6 +159,8 @@ public sealed record Scope(string[]? Rules, string[]? Agents)
         string[]? Get(string name) => e.ValueKind == JsonValueKind.Object && e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Array
             ? v.EnumerateArray().Select(x => x.GetString() ?? "").Where(s => s.Length > 0).ToArray() : null;
         var (r, a) = (Get("rules"), Get("agents"));
+        if ((r?.Length ?? 0) > 50 || (a?.Length ?? 0) > 50 || (r ?? []).Concat(a ?? []).Any(x => x.Length > 200))
+            throw new UserError("INVALID_REQUEST", "scope may list at most 50 rules and 50 agent prefixes, each at most 200 characters.");
         return new Scope(r is { Length: > 0 } ? r : null, a is { Length: > 0 } ? a : null);
     }
 
@@ -318,7 +327,8 @@ public sealed class InsightsStore(Db db, RolloutEngine rollouts, IRanker ranker,
         var open = await OpenIncidentAsync(tenant, env, ct);
         if (open is { } o)
         {
-            if (Detector.Calm(buckets, o.Started)) await ResolveAsync(tenant, o.Id, now, ct);
+            var calm = o.Line is { } line ? Detector.Calm(buckets, line) : Detector.Calm(buckets, o.Started);
+            if (calm) await ResolveAsync(tenant, o.Id, now, ct);
             return null;
         }
         if (Detector.Find(buckets) is not { } a) return null;
@@ -338,6 +348,11 @@ public sealed class InsightsStore(Db db, RolloutEngine rollouts, IRanker ranker,
             }
         }
         var byId = cands.ToDictionary(c => c.Id);
+        // Trust the ranker for order only. Drop ids it made up or repeated, and put back any it left out at the end.
+        var seen = new HashSet<string>();
+        ranked = ranked.Where(s => byId.ContainsKey(s.Id) && seen.Add(s.Id)).ToList();
+        if (ranked.Count < evidence.Count)
+            ranked = ranked.Concat((await new RuleRanker().RankAsync(evidence, ct)).Where(s => seen.Add(s.Id))).ToList();
         var suspects = ranked.Take(MaxSuspects).Select(s => new
         {
             changeId = s.Id, policyKey = byId[s.Id].PolicyKey, label = byId[s.Id].Label, score = s.Score, reason = s.Reason, changedAt = byId[s.Id].ChangedAt,
@@ -347,7 +362,7 @@ public sealed class InsightsStore(Db db, RolloutEngine rollouts, IRanker ranker,
         var marker = suspects.Count > 0 ? Math.Clamp(buckets.ToList().FindLastIndex(b => b.Start <= suspects[0].changedAt), 0, buckets.Count - 1) : buckets.ToList().FindIndex(b => b.Start >= a.Start);
         var jump = (a.Current - a.Baseline) * 100;
         var severity = jump >= 15 ? "high" : jump >= 7 ? "medium" : "low";
-        var summary = $"The share of blocked calls rose from {a.Baseline * 100:0.0}% to {a.Current * 100:0.0}% starting around {a.Start:HH:mm} UTC. " +
+        var summary = $"The share of blocked decisions rose from {a.Baseline * 100:0.0}% to {a.Current * 100:0.0}% starting around {a.Start:HH:mm} UTC. " +
             (suspects.Count > 0
                 ? $"{cands.Count} changes in the two hours before were checked. The most likely cause is {suspects[0].label}." + (by == "rule" ? " The trained ranker was not used, so this order comes from a simple rule." : "")
                 : "No changes were found in the two hours before, so there is no suspect.");
@@ -357,8 +372,8 @@ public sealed class InsightsStore(Db db, RolloutEngine rollouts, IRanker ranker,
             await db.InTenantAsync(tenant, async conn =>
             {
                 await using var cmd = new NpgsqlCommand(
-                    "INSERT INTO incidents (id, tenant_id, environment, metric, title, summary, severity, started_at, series, change_marker_index, suspects, ranked_by, evidence) " +
-                    "VALUES (@id, @t, @e, 'block_rate', @title, @sum, @sev, @start, @series::jsonb, @mark, @sus::jsonb, @by, @ev::jsonb)", conn);
+                    "INSERT INTO incidents (id, tenant_id, environment, metric, title, summary, severity, started_at, series, change_marker_index, suspects, ranked_by, evidence, threshold, baseline) " +
+                    "VALUES (@id, @t, @e, 'block_rate', @title, @sum, @sev, @start, @series::jsonb, @mark, @sus::jsonb, @by, @ev::jsonb, @thr, @base)", conn);
                 cmd.Parameters.AddWithValue("id", id);
                 cmd.Parameters.AddWithValue("t", tenant);
                 cmd.Parameters.AddWithValue("e", env);
@@ -370,6 +385,8 @@ public sealed class InsightsStore(Db db, RolloutEngine rollouts, IRanker ranker,
                 cmd.Parameters.AddWithValue("mark", marker);
                 cmd.Parameters.AddWithValue("sus", JsonSerializer.Serialize(suspects, Web));
                 cmd.Parameters.AddWithValue("by", by);
+                cmd.Parameters.AddWithValue("thr", a.Threshold);
+                cmd.Parameters.AddWithValue("base", a.Baseline);
                 cmd.Parameters.AddWithValue("ev", JsonSerializer.Serialize(evidence, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower }));
                 await cmd.ExecuteNonQueryAsync(ct);
                 return 0;
@@ -383,13 +400,13 @@ public sealed class InsightsStore(Db db, RolloutEngine rollouts, IRanker ranker,
         return id;
     }
 
-    private Task<(Guid Id, DateTimeOffset Started)?> OpenIncidentAsync(Guid tenant, string env, CancellationToken ct) =>
-        db.InTenantAsync<(Guid, DateTimeOffset)?>(tenant, async conn =>
+    private Task<(Guid Id, DateTimeOffset Started, double? Line)?> OpenIncidentAsync(Guid tenant, string env, CancellationToken ct) =>
+        db.InTenantAsync<(Guid, DateTimeOffset, double?)?>(tenant, async conn =>
         {
-            await using var cmd = new NpgsqlCommand("SELECT id, started_at FROM incidents WHERE environment = @e AND status = 'open'", conn);
+            await using var cmd = new NpgsqlCommand("SELECT id, started_at, threshold FROM incidents WHERE environment = @e AND status = 'open'", conn);
             cmd.Parameters.AddWithValue("e", env);
             await using var r = await cmd.ExecuteReaderAsync(ct);
-            return await r.ReadAsync(ct) ? (r.GetGuid(0), r.GetFieldValue<DateTimeOffset>(1)) : null;
+            return await r.ReadAsync(ct) ? (r.GetGuid(0), r.GetFieldValue<DateTimeOffset>(1), r.IsDBNull(2) ? null : r.GetDouble(2)) : null;
         }, ct);
 
     private Task ResolveAsync(Guid tenant, Guid id, DateTimeOffset now, CancellationToken ct) =>

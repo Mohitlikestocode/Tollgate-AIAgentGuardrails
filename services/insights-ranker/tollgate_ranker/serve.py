@@ -62,6 +62,10 @@ def make_handler(model: lgb.Booster, token: str):
         def _send(self, code: int, body: dict):
             raw = json.dumps(body).encode()
             self.send_response(code)
+            if code >= 400:
+                # The body may be unread, so the connection cannot be reused safely.
+                self.send_header("Connection", "close")
+                self.close_connection = True
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(raw)))
             self.end_headers()
@@ -75,7 +79,7 @@ def make_handler(model: lgb.Booster, token: str):
         def do_POST(self):
             if self.path != "/v1/rank":
                 return self._send(404, {"error": "not found"})
-            if token and not hmac.compare_digest(self.headers.get("Authorization", ""), "Bearer " + token):
+            if token and not hmac.compare_digest(self.headers.get("Authorization", "").encode("utf-8", "replace"), ("Bearer " + token).encode()):
                 return self._send(401, {"error": "unauthorized"})
             try:
                 n = int(self.headers.get("Content-Length", "0"))
