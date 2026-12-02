@@ -12,6 +12,9 @@ namespace Tollgate.PolicyApi;
 /// </summary>
 public static class ConsoleApi
 {
+    private const int MaxStreams = 200; // a chosen limit, not a measured one
+    private static int _openStreams;
+
     private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
 
     public static string Humanize(string key)
@@ -182,9 +185,8 @@ public static class ConsoleApi
 
             return await Write.Once(ctx, db, raw, async conn =>
             {
-                // The engine runs its own transaction, so a started rollout is not part of the idempotency transaction. A retry
-                // with the same key replays the first answer, and a repeat without a key is refused because the rule already has a rollout.
-                var r = await engine.StartAsync(Db.DefaultTenant, key, version, steps, env, "admin", ct);
+                // The start runs in the same transaction as the idempotency record, so they commit together.
+                var r = await engine.StartAsync(conn, Db.DefaultTenant, key, version, steps, env, "admin", ct);
                 return (201, JsonSerializer.Serialize(await Dto(engine, r, ct), Web));
             }, ct);
         });
@@ -213,6 +215,14 @@ public static class ConsoleApi
             var rid = ParseId(id);
             var first = await engine.GetAsync(Db.DefaultTenant, rid, ct);
             if (first is null) { ctx.Response.StatusCode = 404; return; }
+            // Each open stream polls the database, so the number of them is limited.
+            if (Interlocked.Increment(ref _openStreams) > MaxStreams)
+            {
+                Interlocked.Decrement(ref _openStreams);
+                ctx.Response.StatusCode = 503;
+                ctx.Response.Headers.RetryAfter = "5";
+                return;
+            }
             ctx.Response.Headers.ContentType = "text/event-stream";
             ctx.Response.Headers.CacheControl = "no-cache";
             ctx.Response.Headers["X-Accel-Buffering"] = "no";
@@ -230,11 +240,13 @@ public static class ConsoleApi
             {
                 var seen = first.Generation;
                 var results = 0;
+                var seenFinished = !first.IsActive;
                 await Send("snapshot", seen, new { rollout = await Dto(engine, first, ct) });
                 var lastPing = DateTimeOffset.UtcNow;
                 while (!ct.IsCancellationRequested)
                 {
-                    await Task.Delay(1000, ct);
+                    // A finished rollout cannot change, so it is checked rarely instead of every second.
+                    await Task.Delay(seenFinished ? 15000 : 1000, ct);
                     var now = await engine.GetAsync(Db.DefaultTenant, rid, ct);
                     if (now is null) break;
                     var gates = await engine.GateResultsAsync(Db.DefaultTenant, rid, ct);
@@ -243,6 +255,7 @@ public static class ConsoleApi
                     {
                         seen = now.Generation;
                         results = gates.Count;
+                        seenFinished = !now.IsActive;
                         await Send("delta", seen, new { rollout = RolloutDto(now, gates) });
                         lastPing = DateTimeOffset.UtcNow;
                     }
@@ -254,6 +267,7 @@ public static class ConsoleApi
                 }
             }
             catch (OperationCanceledException) { /* the client left */ }
+            finally { Interlocked.Decrement(ref _openStreams); }
         });
 
         // ---------------------------------------------------------------- the rest of the console

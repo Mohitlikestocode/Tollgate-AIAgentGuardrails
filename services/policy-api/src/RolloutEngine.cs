@@ -88,8 +88,11 @@ public sealed class RolloutEngine(Db db, Publisher publisher)
     // ---------------------------------------------------------------- start
 
     public Task<Rollout> StartAsync(Guid tenant, string key, int version, IReadOnlyList<string>? steps, string environment, string author, CancellationToken ct = default) =>
-        db.InTenantAsync(tenant, async conn =>
-        {
+        db.InTenantAsync(tenant, conn => StartAsync(conn, tenant, key, version, steps, environment, author, ct), ct);
+
+    /// <summary>Starts a rollout inside the caller's transaction, so a start and its idempotency record commit together.</summary>
+    public async Task<Rollout> StartAsync(NpgsqlConnection conn, Guid tenant, string key, int version, IReadOnlyList<string>? steps, string environment, string author, CancellationToken ct = default)
+    {
             await using var find = new NpgsqlCommand(
                 "SELECT g.id, p.name, e.id FROM guardrails g JOIN projects p ON p.id = g.project_id " +
                 "JOIN environments e ON e.project_id = p.id AND e.name = @env WHERE g.key = @k", conn);
@@ -125,6 +128,12 @@ public sealed class RolloutEngine(Db db, Publisher publisher)
             foreach (var g in (cfg?["gates"] as JsonArray) ?? [])
                 gates.Add(g!.DeepClone());
 
+            // Lock the environment first. A manual publish takes the same lock first, so the two cannot wait on each other.
+            await using (var lockEnv = new NpgsqlCommand("SELECT 1 FROM environments WHERE id = @e FOR UPDATE", conn))
+            {
+                lockEnv.Parameters.AddWithValue("e", envId);
+                await lockEnv.ExecuteScalarAsync(ct);
+            }
             await using (var ensure = new NpgsqlCommand(
                 "INSERT INTO environment_guardrails (tenant_id, environment_id, guardrail_id) VALUES (@t, @e, @g) ON CONFLICT DO NOTHING", conn))
             {
@@ -175,7 +184,7 @@ public sealed class RolloutEngine(Db db, Publisher publisher)
             await Audit(conn, tenant, author, "rollout.start", key, new { rolloutId = id, from, to = version, environment }, ct);
             await Republish(conn, tenant, started, author, ct);
             return started;
-        }, ct);
+    }
 
     // ---------------------------------------------------------------- human actions
 
