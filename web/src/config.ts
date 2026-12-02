@@ -10,7 +10,7 @@ export const config = {
       See SITE.md. Flip a flag to true to open a page. */
   open: {
     landing: true, demo: true, docs: true, changelog: true,
-    app: false,          // the real console. Turn on when the backend is wired.
+    app: import.meta.env.VITE_API_MODE === 'live', // the real console: open when the build talks to the real backend
     pricing: false, blog: false, security: false
   }
 } as const;
