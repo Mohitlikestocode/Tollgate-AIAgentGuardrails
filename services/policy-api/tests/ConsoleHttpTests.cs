@@ -272,4 +272,18 @@ public class ConsoleHttpTests : IClassFixture<ApiFactory>
             Assert.Equal(HttpStatusCode.Unauthorized, (await _f.CreateClient().GetAsync(path)).StatusCode);
         _ = key;
     }
+    [NeedsDbFact]
+    public async Task ReportedChangesAreStoredCheckedAndListed()
+    {
+        var c = _f.Authed();
+        var label = "deploy-" + Guid.NewGuid().ToString("N")[..8];
+        var ok = await c.PostAsync("/v1/changes", Json(new { env = "staging", kind = "deploy", label, changedAt = DateTimeOffset.UtcNow.AddMinutes(-10), scope = new { agents = new[] { "support-" } } }));
+        Assert.Equal(HttpStatusCode.Created, ok.StatusCode);
+        var list = await Body(await c.GetAsync("/v1/changes?env=staging"));
+        Assert.Contains(list.GetProperty("items").EnumerateArray(), i => i.GetProperty("label").GetString() == label);
+        Assert.Equal(HttpStatusCode.BadRequest, (await c.PostAsync("/v1/changes", Json(new { env = "staging", kind = "policy_version", label = "x" }))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await c.PostAsync("/v1/changes", Json(new { env = "staging", kind = "deploy" }))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await c.GetAsync("/v1/incidents/" + Guid.NewGuid())).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _f.CreateClient().PostAsync("/v1/changes", Json(new { env = "staging", kind = "deploy", label = "x" }))).StatusCode);
+    }
 }

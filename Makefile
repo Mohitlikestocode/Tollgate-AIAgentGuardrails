@@ -56,6 +56,9 @@ test-web:
 train-classifier: ## Train the prompt injection classifier into services/classifier/models
 	cd services/classifier && $(PY) -m tollgate_classifier.train --out models --version v1
 
+train-ranker: ## Train the Change Insights ranker on the fault-injection lab
+	cd services/insights-ranker && $(PY) -m tollgate_ranker.rank --out models/ranker
+
 lint: lint-go lint-dotnet lint-python lint-proto lint-web ## All linters and buf lint
 	@echo 'Lint clean.'
 

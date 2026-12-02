@@ -16,3 +16,4 @@ dist/
 *.tfstate*
 tollgate-handoff.zip
 services/classifier/models/
+services/insights-ranker/models/

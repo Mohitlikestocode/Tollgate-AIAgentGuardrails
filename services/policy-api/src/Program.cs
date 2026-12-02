@@ -77,6 +77,25 @@ else if (!string.Equals(builder.Configuration["TG_CONTROLLER"], "off", StringCom
     builder.Services.AddSingleton(new ControllerOptions(TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(10)));
     builder.Services.AddHostedService<RolloutController>();
 }
+// Change Insights. TG_RANKER_URL points at the trained ranker (python -m tollgate_ranker.serve). Without it a simple rule orders the suspects.
+var rankerUrl = builder.Configuration["TG_RANKER_URL"];
+if (!string.IsNullOrWhiteSpace(rankerUrl))
+{
+    var rankerToken = builder.Configuration["TG_RANKER_TOKEN"];
+    builder.Services.AddHttpClient<IRanker, HttpRanker>(c =>
+    {
+        c.BaseAddress = new Uri(rankerUrl);
+        c.Timeout = TimeSpan.FromSeconds(10);
+        if (!string.IsNullOrEmpty(rankerToken)) c.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", rankerToken);
+    });
+}
+else builder.Services.AddSingleton<IRanker, RuleRanker>();
+builder.Services.AddSingleton<InsightsStore>();
+if (!string.Equals(builder.Configuration["TG_INSIGHTS"], "off", StringComparison.OrdinalIgnoreCase))
+{
+    var insightsTick = TimeSpan.FromSeconds(double.Parse(builder.Configuration["TG_INSIGHTS_TICK_SECONDS"] ?? "60"));
+    builder.Services.AddHostedService(sp => new IncidentWorker(sp.GetRequiredService<NpgsqlDataSource>(), sp.GetRequiredService<InsightsStore>(), insightsTick, sp.GetRequiredService<ILogger<IncidentWorker>>()));
+}
 builder.Services.AddSingleton<KeyStore>();
 builder.Services.AddSingleton<DecisionStore>();
 builder.WebHost.ConfigureKestrel(k => k.Limits.MaxRequestBodySize = MaxRequestBytes);

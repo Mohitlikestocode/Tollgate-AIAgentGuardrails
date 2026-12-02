@@ -283,8 +283,32 @@ public static class ConsoleApi
             });
         });
 
-        v1.MapGet("/incidents", (HttpContext ctx) => Results.Ok(new { items = Array.Empty<object>() })); // Change Insights is Phase 5
-        v1.MapGet("/incidents/{id}", IResult (string id) => throw new UserError("NOT_FOUND", "There are no incidents yet. Change Insights arrives in a later phase.", 404));
+        // Change Insights (ADR 0017).
+        v1.MapGet("/incidents", async (HttpContext ctx, InsightsStore insights, CancellationToken ct) =>
+            Results.Ok(new { items = await insights.ListAsync(Db.DefaultTenant, Env(ctx), ct) }));
+        v1.MapGet("/incidents/{id}", async (string id, InsightsStore insights, CancellationToken ct) =>
+        {
+            var found = Guid.TryParse(id, out var g) ? await insights.GetAsync(Db.DefaultTenant, g, ct) : null;
+            return found is null ? throw new UserError("NOT_FOUND", "There is no incident with that id.", 404) : Results.Ok(found);
+        });
+
+        // Tell Tollgate about a change made elsewhere (a deploy, a config edit, a Terraform apply, a model release),
+        // so it can be a suspect. Rule rollouts are read from Tollgate itself and need no report.
+        v1.MapPost("/changes", async (HttpContext ctx, InsightsStore insights, CancellationToken ct) =>
+        {
+            using var reader = new StreamReader(ctx.Request.Body, Encoding.UTF8);
+            var b = JsonNode.Parse(await reader.ReadToEndAsync(ct)) as JsonObject
+                ?? throw new UserError("INVALID_REQUEST", "Send {\"env\", \"kind\", \"label\", \"changedAt\", \"scope\"}.");
+            var env = b["env"]?.GetValue<string>() ?? throw new UserError("INVALID_REQUEST", "env is required.");
+            var kind = b["kind"]?.GetValue<string>() ?? throw new UserError("INVALID_REQUEST", "kind is required.");
+            var label = b["label"]?.GetValue<string>() ?? throw new UserError("INVALID_REQUEST", "label is required.");
+            var at = b["changedAt"] is { } t ? DateTimeOffset.Parse(t.GetValue<string>(), null, System.Globalization.DateTimeStyles.AssumeUniversal) : DateTimeOffset.UtcNow;
+            var scope = b["scope"] is { } sc ? JsonDocument.Parse(sc.ToJsonString()).RootElement.Clone() : default;
+            var id = await insights.AddChangeAsync(Db.DefaultTenant, env, kind, label, at, scope, b["source"]?.GetValue<string>() ?? "", ct);
+            return Results.Json(new { id }, Web, statusCode: 201);
+        });
+        v1.MapGet("/changes", async (HttpContext ctx, InsightsStore insights, CancellationToken ct) =>
+            Results.Ok(new { items = await insights.ChangesAsync(Db.DefaultTenant, Env(ctx), DateTimeOffset.UtcNow.AddHours(-24), ct) }));
 
         v1.MapGet("/agents", async (HttpContext ctx, ConsoleStore store, CancellationToken ct) =>
         {

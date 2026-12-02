@@ -105,6 +105,7 @@ export interface Incident {
   changeMarkerIndex: number;
   suspects: Suspect[];
   status: 'open' | 'resolved';
+  rankedBy?: 'model' | 'rule'; // live API only: whether the trained ranker or the simple fallback ordered the suspects
 }
 
 export interface Agent {

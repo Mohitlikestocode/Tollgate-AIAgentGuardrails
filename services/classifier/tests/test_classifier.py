@@ -5,7 +5,6 @@ import urllib.request
 
 import numpy as np
 import pytest
-
 from tollgate_classifier import data, drift, pipeline, serve
 from tollgate_classifier.text import normalize
 from tollgate_classifier.train import threshold_at_fpr, train

@@ -1,0 +1,128 @@
+{
+  "lab": true,
+  "incidents": 300,
+  "mean_candidates": 7.903333333333333,
+  "ranker": {
+    "top1": 0.85,
+    "top3": 0.9866666666666667,
+    "mrr": 0.9165,
+    "n": 300
+  },
+  "most_recent_change": {
+    "top1": 0.1,
+    "top3": 0.5666666666666667,
+    "mrr": 0.374271164021164,
+    "n": 300
+  },
+  "biggest_shift_in_own_calls": {
+    "top1": 0.58,
+    "top3": 0.8766666666666667,
+    "mrr": 0.7398862433862434,
+    "n": 300
+  },
+  "top3_gain_over_most_recent_95ci": [
+    0.36,
+    0.47666666666666657
+  ],
+  "top1_gain_over_most_recent_95ci": [
+    0.6933333333333334,
+    0.7999999999999999
+  ],
+  "by_metric": {
+    "block_rate": {
+      "ranker": {
+        "top1": 0.8537735849056604,
+        "top3": 0.9858490566037735,
+        "mrr": 0.9176100628930819,
+        "n": 212
+      },
+      "most_recent_change": {
+        "top1": 0.09905660377358491,
+        "top3": 0.5849056603773585,
+        "mrr": 0.3792677448337826,
+        "n": 212
+      }
+    },
+    "slow_calls": {
+      "ranker": {
+        "top1": 0.8409090909090909,
+        "top3": 0.9886363636363636,
+        "mrr": 0.9138257575757575,
+        "n": 88
+      },
+      "most_recent_change": {
+        "top1": 0.10227272727272728,
+        "top3": 0.5227272727272727,
+        "mrr": 0.3622339466089466,
+        "n": 88
+      }
+    }
+  },
+  "scoring_ms_per_incident": 0.523,
+  "features": [
+    "minutes_before",
+    "recency_rank",
+    "recency_share",
+    "n_candidates",
+    "slice_share",
+    "slice_pre_rate",
+    "slice_post_rate",
+    "slice_delta",
+    "slice_ratio",
+    "slice_z",
+    "rest_delta",
+    "diff_in_diff",
+    "excess_share",
+    "rollout_pct",
+    "overlap",
+    "kind_policy_version",
+    "kind_model_version",
+    "kind_deploy",
+    "kind_config",
+    "kind_terraform"
+  ],
+  "importance_gain": {
+    "minutes_before": 11433.541899681091,
+    "recency_rank": 216.5048713684082,
+    "recency_share": 472.87513256073,
+    "n_candidates": 13.338700294494629,
+    "slice_share": 324.9446039199829,
+    "slice_pre_rate": 77.67559909820557,
+    "slice_post_rate": 250.80435037612915,
+    "slice_delta": 1947.1056866645813,
+    "slice_ratio": 566.0662050247192,
+    "slice_z": 831.3074731826782,
+    "rest_delta": 4980.619549751282,
+    "diff_in_diff": 12054.117582321167,
+    "excess_share": 1379.919345855713,
+    "rollout_pct": 4353.136355400085,
+    "overlap": 12.621500015258789,
+    "kind_policy_version": 0.0,
+    "kind_model_version": 0.0,
+    "kind_deploy": 0.0,
+    "kind_config": 0.0,
+    "kind_terraform": 0.0
+  },
+  "without_forced_decoys": {
+    "ranker": {
+      "top1": 0.82,
+      "top3": 0.9833333333333333,
+      "mrr": 0.8984444444444444,
+      "n": 300
+    },
+    "most_recent_change": {
+      "top1": 0.25333333333333335,
+      "top3": 0.6733333333333333,
+      "mrr": 0.4933108465608465,
+      "n": 300
+    },
+    "biggest_shift_in_own_calls": {
+      "top1": 0.6033333333333334,
+      "top3": 0.8733333333333333,
+      "mrr": 0.7505608465608465,
+      "n": 300
+    }
+  },
+  "train_incidents": 1500,
+  "best_iteration": 25
+}
