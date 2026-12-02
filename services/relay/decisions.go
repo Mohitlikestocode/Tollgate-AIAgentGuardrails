@@ -132,3 +132,10 @@ func (s *Server) decisions(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, 202, map[string]int{"accepted": len(valid), "rejected": len(in.Decisions) - len(valid)})
 }
+
+// SanitizeDecision is the same cleaning the relay applies on ingest. The decision sink applies it again to what it
+// reads from the queue, because it must not trust the queue's contents either.
+func SanitizeDecision(e DecisionEvent) DecisionEvent { return sanitizeDecision(e) }
+
+// ValidateDecision reports why a decision is not acceptable, or nil.
+func ValidateDecision(e DecisionEvent) error { return validateDecision(e) }

@@ -261,3 +261,32 @@ func jitter(d time.Duration) time.Duration {
 	n := time.Now().UnixNano()
 	return d/2 + time.Duration(n%int64(d/2+1))
 }
+
+// InsertRecords stores decisions that already carry their tenant, environment and time. The decision sink uses it in
+// Scale mode, when the relay put the decisions on a queue first.
+func (s *PgStore) InsertRecords(ctx context.Context, recs []DecisionRecord) error {
+	batch := &pgx.Batch{}
+	for _, r := range recs {
+		e := r.DecisionEvent
+		batch.Queue(
+			"INSERT INTO decisions (time, tenant_id, environment_id, agent_id, tool, phase, rule, version, mode, outcome, reason, latency_us, trace_id) "+
+				"VALUES ($1, $2::uuid, $3::uuid, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)",
+			r.Time, r.TenantID, r.EnvironmentID, e.AgentID, e.Tool, e.Phase, e.Rule, e.Version, e.Mode, e.Outcome, e.Reason, e.LatencyUS, e.TraceID)
+	}
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	br := tx.SendBatch(ctx, batch)
+	for range recs {
+		if _, err := br.Exec(); err != nil {
+			br.Close()
+			return err
+		}
+	}
+	if err := br.Close(); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}

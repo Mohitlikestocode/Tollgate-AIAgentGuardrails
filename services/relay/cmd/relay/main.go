@@ -4,6 +4,8 @@
 //	TG_RELAY_ADDR          listen address, default 127.0.0.1:8082. Set 0.0.0.0:8082 to accept outside clients.
 //	TG_RELAY_MAX_CONNS     connection limit, default 10000. It is a limit, not a measured capacity.
 //	TG_RELAY_MAX_CONNS_PER_KEY  limit per SDK key, default 0 (none). A fleet normally shares one key.
+//	TG_RELAY_KAFKA_BROKERS  Scale mode: comma separated brokers. Decisions go to the queue instead of Postgres.
+//	TG_RELAY_KAFKA_TOPIC    queue topic for decisions, default tollgate.decisions
 package main
 
 import (
@@ -15,6 +17,7 @@ import (
 	"os"
 	"os/signal"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
@@ -57,6 +60,17 @@ func main() {
 
 	rs := relay.NewServer(store, hub, relay.Config{Logger: log})
 	rs.Sink = store
+	if brokers := os.Getenv("TG_RELAY_KAFKA_BROKERS"); brokers != "" {
+		// Scale mode: the queue takes the decisions, and the decision sink writes them to the stores.
+		ks, err := relay.NewKafkaSink(strings.Split(brokers, ","), env("TG_RELAY_KAFKA_TOPIC", "tollgate.decisions"))
+		if err != nil {
+			log.Error("cannot set up the decision queue", "err", err)
+			os.Exit(1)
+		}
+		defer ks.Close()
+		rs.Sink = ks
+		log.Info("decisions go to the queue", "topic", env("TG_RELAY_KAFKA_TOPIC", "tollgate.decisions"))
+	}
 	srv := &http.Server{
 		Addr:              addr,
 		Handler:           rs.Handler(),
