@@ -4,6 +4,19 @@ using System.Text.Json;
 using Npgsql;
 using Tollgate.PolicyApi;
 
+// `dotnet Tollgate.PolicyApi.dll healthcheck`: lets a container with no curl check itself. Exit code 0 means healthy.
+if (args.Length > 0 && args[0] == "healthcheck")
+{
+    var listen = (Environment.GetEnvironmentVariable("ASPNETCORE_URLS") ?? "http://127.0.0.1:8080").Split(';')[0]
+        .Replace("0.0.0.0", "127.0.0.1").Replace("+", "127.0.0.1").Replace("*", "127.0.0.1");
+    try
+    {
+        using var probe = new HttpClient { Timeout = TimeSpan.FromSeconds(3) };
+        return (await probe.GetAsync(listen.TrimEnd('/') + "/healthz")).IsSuccessStatusCode ? 0 : 1;
+    }
+    catch { return 1; }
+}
+
 var builder = WebApplication.CreateBuilder(args);
 
 var connString = builder.Configuration["TG_DATABASE_URL"]
@@ -189,5 +202,6 @@ static async Task<IResult> WriteOnce(HttpContext ctx, Db db, string rawBody, Fun
 }
 
 app.Run();
+return 0;
 
 public partial class Program;

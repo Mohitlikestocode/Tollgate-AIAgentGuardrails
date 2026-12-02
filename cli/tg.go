@@ -28,6 +28,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode"
 )
 
 // Name is the component name, used by tests and version output.
@@ -582,6 +583,16 @@ type decisionRow struct {
 	LatencyUS int64     `json:"latencyUs"`
 }
 
+// printable removes control characters, so a tool name cannot move the cursor or clear the screen.
+func printable(s string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) || r == 0x2028 || r == 0x2029 {
+			return -1
+		}
+		return r
+	}, s)
+}
+
 func (d decisionRow) line() string {
 	mode := ""
 	if d.Mode == "shadow" {
@@ -592,8 +603,11 @@ func (d decisionRow) line() string {
 		reason = "-"
 	}
 	return fmt.Sprintf("%s  %-8s %-16s %-28s %-10s %-30s %s%s",
-		d.Time.Local().Format("15:04:05"), strings.ToUpper(d.Outcome), d.Tool, fmt.Sprintf("%s@%d", d.Rule, d.Version), d.Phase, d.AgentID, reason, mode)
+		d.Time.Local().Format("15:04:05"), strings.ToUpper(printable(d.Outcome)), printable(d.Tool), printable(fmt.Sprintf("%s@%d", d.Rule, d.Version)), printable(d.Phase), printable(d.AgentID), printable(reason), mode)
 }
+
+// overlap is how many ids tail looks back on each poll to catch rows that were committed late.
+const overlap = 200
 
 func cmdTail(args []string, e Env) error {
 	fs := newFlags("tail", e)
@@ -639,8 +653,10 @@ func cmdTail(args []string, e Env) error {
 		return err
 	}
 	var last int64
+	seen := map[int64]bool{}
 	for i := len(recent.Items) - 1; i >= 0; i-- { // the API is newest first; show oldest first
 		fmt.Fprintln(e.Stdout, recent.Items[i].line())
+		seen[recent.Items[i].ID] = true
 	}
 	if len(recent.Items) > 0 {
 		last = recent.Items[0].ID
@@ -662,13 +678,27 @@ func cmdTail(args []string, e Env) error {
 		var more struct {
 			Items []decisionRow `json:"items"`
 		}
-		if _, err := a.do("GET", q(url.Values{"after_id": {fmt.Sprint(last)}, "limit": {"500"}}), nil, "", &more); err != nil {
+		// Ids are handed out before a row is committed, so a row with a lower id can appear after a higher one.
+		// Look a little way back and skip what has already been shown, so a late row is not lost.
+		from := max(0, last-overlap)
+		if _, err := a.do("GET", q(url.Values{"after_id": {fmt.Sprint(from)}, "limit": {"500"}}), nil, "", &more); err != nil {
 			fmt.Fprintln(e.Stderr, "tg: still trying:", err)
 			continue
 		}
 		for _, d := range more.Items {
+			if seen[d.ID] {
+				continue
+			}
+			seen[d.ID] = true
 			fmt.Fprintln(e.Stdout, d.line())
-			last = d.ID
+			if d.ID > last {
+				last = d.ID
+			}
+		}
+		for id := range seen { // keep the memory small
+			if id < last-2*overlap {
+				delete(seen, id)
+			}
 		}
 	}
 	return nil

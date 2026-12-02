@@ -127,8 +127,15 @@ func (c *Client) handle(event, data string) {
 		}
 		c.accept(u.Version, u.signed())
 	case "reset":
-		// The relay is behind what we hold. We never go back to an older bundle. Keep ours and let the reconnect try again.
-		c.log.Warn("the relay says it is behind this SDK, keeping the current bundle", "data", data)
+		// The relay says it cannot serve what we hold, for example because it is behind us after a database restore,
+		// or because the key was revoked. We never go back to an older bundle, so keep ours. This is loud on purpose:
+		// until it clears, new rules cannot reach this client.
+		c.rejected.Add(1)
+		err := fmt.Errorf("the relay sent a reset: %s", data)
+		c.log.Error("the relay sent a reset, keeping the current bundle. New rules will not arrive until this is fixed", "data", data)
+		if c.opts.OnReject != nil {
+			c.opts.OnReject(0, err)
+		}
 	case "ping":
 	}
 }

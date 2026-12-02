@@ -49,19 +49,19 @@ type Store interface {
 }
 
 // DecisionEvent is one check reported by a gateway or SDK. It describes the call and the verdict. It never
-// carries the call's arguments or results, so no personal data reaches the log.
+// carries the call's arguments or results, so no personal data reaches the log. The relay stamps the time itself,
+// so a holder of an SDK key cannot backdate events.
 type DecisionEvent struct {
-	Time      *time.Time `json:"time,omitempty"` // optional: the relay uses its own clock if this is missing or far off
-	AgentID   string     `json:"agentId"`
-	Tool      string     `json:"tool"`
-	Phase     string     `json:"phase"`
-	Rule      string     `json:"rule"`
-	Version   int        `json:"version"`
-	Mode      string     `json:"mode"`
-	Outcome   string     `json:"outcome"`
-	Reason    string     `json:"reason"`
-	LatencyUS int64      `json:"latencyUs"`
-	TraceID   string     `json:"traceId"`
+	AgentID   string `json:"agentId"`
+	Tool      string `json:"tool"`
+	Phase     string `json:"phase"`
+	Rule      string `json:"rule"`
+	Version   int    `json:"version"`
+	Mode      string `json:"mode"`
+	Outcome   string `json:"outcome"`
+	Reason    string `json:"reason"`
+	LatencyUS int64  `json:"latencyUs"`
+	TraceID   string `json:"traceId"`
 }
 
 // Sink stores decisions for the environment a key belongs to.

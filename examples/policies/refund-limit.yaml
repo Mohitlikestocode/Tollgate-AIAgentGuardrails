@@ -7,13 +7,13 @@ spec:
   type: tool_permission
   appliesTo: { tools: ["crm.refund"] }
   # Only agents in support-agents may refund, and only up to 5000.
-  # Whole numbers compare with <=. A decimal amount needs .lessThanOrEqual(decimal("5000.00")) instead.
+  # Every number in a call reaches Cedar as a decimal, so amounts are compared with the decimal functions.
   cedar: |
     permit (
       principal in Tollgate::AgentGroup::"support-agents",
       action == Tollgate::Action::"call_tool",
       resource == Tollgate::Tool::"crm.refund"
-    ) when { context.args.amount <= 5000 };
+    ) when { context.args.amount.lessThanOrEqual(decimal("5000.00")) };
   failureMode: closed
   rollout:
     steps: [shadow, 1, 5, 25, 100]

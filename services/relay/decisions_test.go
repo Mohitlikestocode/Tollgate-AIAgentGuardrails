@@ -31,7 +31,7 @@ func good() DecisionEvent {
 	return DecisionEvent{AgentID: "agent-1", Tool: "email.send", Phase: "request", Rule: "pii", Version: 2, Mode: "enforce", Outcome: "redact", Reason: "PII_REDACTED", LatencyUS: 40, TraceID: "abc"}
 }
 
-func postDecisions(t *testing.T, srv *httptest.Server, key string, body any) *http.Response {
+func postDecisions(t *testing.T, srv *httptest.Server, key string, body any) (*http.Response, map[string]any) {
 	t.Helper()
 	raw, _ := json.Marshal(body)
 	if s, ok := body.(string); ok {
@@ -46,7 +46,9 @@ func postDecisions(t *testing.T, srv *httptest.Server, key string, body any) *ht
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { res.Body.Close() })
-	return res
+	var out map[string]any
+	_ = json.NewDecoder(res.Body).Decode(&out)
+	return res, out
 }
 
 func withSink(t *testing.T) (*httptest.Server, *fakeSink) {
@@ -61,9 +63,9 @@ func withSink(t *testing.T) (*httptest.Server, *fakeSink) {
 
 func TestDecisionsAreAcceptedForTheKeysOwnEnvironment(t *testing.T) {
 	srv, sink := withSink(t)
-	res := postDecisions(t, srv, goodKey, map[string]any{"decisions": []DecisionEvent{good(), good()}})
-	if res.StatusCode != 202 {
-		t.Fatalf("want 202, got %d", res.StatusCode)
+	res, out := postDecisions(t, srv, goodKey, map[string]any{"decisions": []DecisionEvent{good(), good()}})
+	if res.StatusCode != 202 || out["accepted"] != float64(2) || out["rejected"] != float64(0) {
+		t.Fatalf("want 202 with 2 accepted, got %d %v", res.StatusCode, out)
 	}
 	if len(sink.got) != 2 || sink.p.EnvironmentID != "env1" || sink.p.TenantID != "t1" {
 		t.Fatalf("decisions must be stored for the key's own tenant and environment: %+v %+v", sink.p, sink.got)
@@ -72,72 +74,84 @@ func TestDecisionsAreAcceptedForTheKeysOwnEnvironment(t *testing.T) {
 
 func TestDecisionsNeedAKeyAndASink(t *testing.T) {
 	srv, _ := withSink(t)
-	if res := postDecisions(t, srv, "", map[string]any{"decisions": []DecisionEvent{good()}}); res.StatusCode != 401 {
+	if res, _ := postDecisions(t, srv, "", map[string]any{"decisions": []DecisionEvent{good()}}); res.StatusCode != 401 {
 		t.Fatalf("no key: %d", res.StatusCode)
 	}
 	plain := httptest.NewServer(NewServer(&fakeStore{}, NewHub(0), Config{}).Handler())
 	defer plain.Close()
-	if res := postDecisions(t, plain, goodKey, map[string]any{"decisions": []DecisionEvent{good()}}); res.StatusCode != 501 {
+	if res, _ := postDecisions(t, plain, goodKey, map[string]any{"decisions": []DecisionEvent{good()}}); res.StatusCode != 501 {
 		t.Fatalf("no sink: %d", res.StatusCode)
 	}
 }
 
-func TestBadDecisionsAreRefusedWholeAndNothingIsStored(t *testing.T) {
+func TestARequestWithNothingValidIsRefused(t *testing.T) {
 	srv, sink := withSink(t)
 	mut := func(f func(*DecisionEvent)) DecisionEvent { e := good(); f(&e); return e }
 	bad := map[string]any{
-		"empty batch":    map[string]any{"decisions": []DecisionEvent{}},
-		"not an object":  `[1,2]`,
-		"not json":       `{nope`,
-		"unknown field":  `{"decisions":[],"tenantId":"someone-else"}`,
-		"too many":       map[string]any{"decisions": make([]DecisionEvent, MaxDecisionBatch+1)},
-		"no agent":       map[string]any{"decisions": []DecisionEvent{good(), mut(func(e *DecisionEvent) { e.AgentID = "" })}},
-		"agent too long": map[string]any{"decisions": []DecisionEvent{mut(func(e *DecisionEvent) { e.AgentID = strings.Repeat("a", 201) })}},
-		"bad phase":      map[string]any{"decisions": []DecisionEvent{mut(func(e *DecisionEvent) { e.Phase = "during" })}},
-		"bad mode":       map[string]any{"decisions": []DecisionEvent{mut(func(e *DecisionEvent) { e.Mode = "maybe" })}},
-		"bad outcome":    map[string]any{"decisions": []DecisionEvent{mut(func(e *DecisionEvent) { e.Outcome = "block" })}},
-		"negative time":  map[string]any{"decisions": []DecisionEvent{mut(func(e *DecisionEvent) { e.LatencyUS = -1 })}},
-		"negative ver":   map[string]any{"decisions": []DecisionEvent{mut(func(e *DecisionEvent) { e.Version = -1 })}},
-		"long reason":    map[string]any{"decisions": []DecisionEvent{mut(func(e *DecisionEvent) { e.Reason = strings.Repeat("r", 101) })}},
-		"long trace":     map[string]any{"decisions": []DecisionEvent{mut(func(e *DecisionEvent) { e.TraceID = strings.Repeat("t", 65) })}},
+		"empty batch":      map[string]any{"decisions": []DecisionEvent{}},
+		"not an object":    `[1,2]`,
+		"not json":         `{nope`,
+		"unknown field":    `{"decisions":[],"tenantId":"someone-else"}`,
+		"too many":         map[string]any{"decisions": make([]DecisionEvent, MaxDecisionBatch+1)},
+		"no agent":         map[string]any{"decisions": []DecisionEvent{mut(func(e *DecisionEvent) { e.AgentID = "" })}},
+		"bad phase":        map[string]any{"decisions": []DecisionEvent{mut(func(e *DecisionEvent) { e.Phase = "during" })}},
+		"bad mode":         map[string]any{"decisions": []DecisionEvent{mut(func(e *DecisionEvent) { e.Mode = "maybe" })}},
+		"bad outcome":      map[string]any{"decisions": []DecisionEvent{mut(func(e *DecisionEvent) { e.Outcome = "block" })}},
+		"negative latency": map[string]any{"decisions": []DecisionEvent{mut(func(e *DecisionEvent) { e.LatencyUS = -1 })}},
+		"negative version": map[string]any{"decisions": []DecisionEvent{mut(func(e *DecisionEvent) { e.Version = -1 })}},
+		"client sets time": `{"decisions":[{"agentId":"a","time":"2020-01-01T00:00:00Z"}]}`,
 	}
 	for name, body := range bad {
-		if res := postDecisions(t, srv, goodKey, body); res.StatusCode != 400 {
+		if res, _ := postDecisions(t, srv, goodKey, body); res.StatusCode != 400 {
 			t.Errorf("%s: want 400, got %d", name, res.StatusCode)
 		}
 	}
 	if len(sink.got) != 0 {
-		t.Fatalf("a refused batch must store nothing, stored %d", len(sink.got))
+		t.Fatalf("a refused request must store nothing, stored %d", len(sink.got))
 	}
 	big := `{"decisions":[{"agentId":"` + strings.Repeat("a", 2<<20) + `"}]}`
-	if res := postDecisions(t, srv, goodKey, big); res.StatusCode != 413 {
+	if res, _ := postDecisions(t, srv, goodKey, big); res.StatusCode != 413 {
 		t.Errorf("a huge body must be 413, got %d", res.StatusCode)
+	}
+}
+
+func TestOneBadEventDoesNotCostTheGoodOnes(t *testing.T) {
+	srv, sink := withSink(t)
+	badMode := good()
+	badMode.Mode = "maybe"
+	res, out := postDecisions(t, srv, goodKey, map[string]any{"decisions": []DecisionEvent{good(), badMode, good()}})
+	if res.StatusCode != 202 || out["accepted"] != float64(2) || out["rejected"] != float64(1) || len(sink.got) != 2 {
+		t.Fatalf("the two good events must be kept: %d %v stored %d", res.StatusCode, out, len(sink.got))
+	}
+}
+
+func TestNamesFromOutsideAreCleanedNotTrusted(t *testing.T) {
+	srv, sink := withSink(t)
+	nasty := good()
+	nasty.Tool = "email\x00.send\x1b[2J" + strings.Repeat("x", 400) // NUL would wedge Postgres, escape codes would spoof a terminal
+	nasty.AgentID = "agent\r\n-1 "
+	res, _ := postDecisions(t, srv, goodKey, map[string]any{"decisions": []DecisionEvent{nasty}})
+	if res.StatusCode != 202 || len(sink.got) != 1 {
+		t.Fatalf("a hostile name is cleaned and accepted: %d", res.StatusCode)
+	}
+	e := sink.got[0]
+	if strings.ContainsAny(e.Tool+e.AgentID, "\x00\x1b\r\n ") {
+		t.Fatalf("control characters must be gone: %q %q", e.Tool, e.AgentID)
+	}
+	if len([]rune(e.Tool)) != 200 || !strings.HasPrefix(e.Tool, "email.send[2J") {
+		t.Fatalf("the name must be cut to 200 characters: %q", e.Tool)
+	}
+	if e.AgentID != "agent-1" {
+		t.Fatalf("agent id %q", e.AgentID)
 	}
 }
 
 func TestAStorageFailureIsRetryable(t *testing.T) {
 	srv, sink := withSink(t)
 	sink.fail = true
-	res := postDecisions(t, srv, goodKey, map[string]any{"decisions": []DecisionEvent{good()}})
+	res, _ := postDecisions(t, srv, goodKey, map[string]any{"decisions": []DecisionEvent{good()}})
 	if res.StatusCode != 503 || res.Header.Get("Retry-After") == "" {
 		t.Fatalf("want 503 with Retry-After, got %d", res.StatusCode)
-	}
-}
-
-func TestEventTimeUsesTheSendersClockOnlyWhenBelievable(t *testing.T) {
-	now := time.Date(2026, 12, 2, 12, 0, 0, 0, time.UTC)
-	at := func(d time.Duration) *time.Time { x := now.Add(d); return &x }
-	if got := eventTime(DecisionEvent{}, now); !got.Equal(now) {
-		t.Fatal("no time: use ours")
-	}
-	if got := eventTime(DecisionEvent{Time: at(-time.Hour)}, now); !got.Equal(now.Add(-time.Hour)) {
-		t.Fatal("an event from an hour ago keeps its time")
-	}
-	if got := eventTime(DecisionEvent{Time: at(-48 * time.Hour)}, now); !got.Equal(now) {
-		t.Fatal("two days old: use ours")
-	}
-	if got := eventTime(DecisionEvent{Time: at(time.Hour)}, now); !got.Equal(now) {
-		t.Fatal("from the future: use ours")
 	}
 }
 
@@ -148,24 +162,23 @@ func TestPgInsertDecisionsRoundTrip(t *testing.T) {
 
 	ev := good()
 	ev.AgentID = "agent-pg"
-	old := time.Now().Add(-2 * time.Hour)
-	older := good()
-	older.AgentID, older.Time = "agent-old", &old
-	err := f.store.InsertDecisions(ctx, Principal{TenantID: a.tenant, EnvironmentID: a.id}, []DecisionEvent{ev, older}, time.Now())
+	other := good()
+	other.AgentID = "agent-2"
+	err := f.store.InsertDecisions(ctx, Principal{TenantID: a.tenant, EnvironmentID: a.id}, []DecisionEvent{ev, other}, time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	read := func(e env) (n int, oldest *time.Time) {
+	read := func(e env) (n int) {
 		f.inTenant(t, e.tenant, func(tx pgx.Tx) {
-			must(t, tx.QueryRow(ctx, "SELECT count(*), min(time) FROM decisions WHERE environment_id = $1", e.id).Scan(&n, &oldest))
+			must(t, tx.QueryRow(ctx, "SELECT count(*) FROM decisions WHERE environment_id = $1", e.id).Scan(&n))
 		})
 		return
 	}
-	if n, oldest := read(a); n != 2 || oldest == nil || time.Since(*oldest) < time.Hour {
-		t.Fatalf("env a: %d rows, oldest %v", n, oldest)
+	if n := read(a); n != 2 {
+		t.Fatalf("env a: %d rows", n)
 	}
-	if n, _ := read(b); n != 0 {
+	if n := read(b); n != 0 {
 		t.Fatalf("env b must see none of a's decisions, saw %d", n)
 	}
 
@@ -181,11 +194,16 @@ func TestPgInsertDecisionsRoundTrip(t *testing.T) {
 	if err := f.store.InsertDecisions(ctx, Principal{TenantID: a.tenant, EnvironmentID: a.id}, []DecisionEvent{ev, bad}, time.Now()); err == nil {
 		t.Fatal("a row the database refuses must fail the batch")
 	}
-	if n, _ := read(a); n != 2 {
+	if n := read(a); n != 2 {
 		t.Fatalf("a failed batch must leave nothing behind, have %d rows", n)
 	}
 	// A key can only write to its own tenant's environments.
 	if err := f.store.InsertDecisions(ctx, Principal{TenantID: b.tenant, EnvironmentID: a.id}, []DecisionEvent{ev}, time.Now()); err == nil {
 		t.Fatal("an environment of another tenant must be refused by the foreign key")
+	}
+	// What the sanitising lets through, the database accepts: a cleaned hostile name is stored.
+	nasty := sanitizeDecision(DecisionEvent{AgentID: "a\x00b", Tool: "t\x00", Phase: "request", Rule: "r", Mode: "enforce", Outcome: "deny"})
+	if err := f.store.InsertDecisions(ctx, Principal{TenantID: a.tenant, EnvironmentID: a.id}, []DecisionEvent{nasty}, time.Now()); err != nil {
+		t.Fatalf("a cleaned event must be storable: %v", err)
 	}
 }

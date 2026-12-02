@@ -186,7 +186,7 @@ func (s *PgStore) InsertDecisions(ctx context.Context, p Principal, events []Dec
 		batch.Queue(
 			"INSERT INTO decisions (time, tenant_id, environment_id, agent_id, tool, phase, rule, version, mode, outcome, reason, latency_us, trace_id) "+
 				"VALUES ($1, $2::uuid, $3::uuid, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)",
-			eventTime(e, now), p.TenantID, p.EnvironmentID, e.AgentID, e.Tool, e.Phase, e.Rule, e.Version, e.Mode, e.Outcome, e.Reason, e.LatencyUS, e.TraceID)
+			now, p.TenantID, p.EnvironmentID, e.AgentID, e.Tool, e.Phase, e.Rule, e.Version, e.Mode, e.Outcome, e.Reason, e.LatencyUS, e.TraceID)
 	}
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {

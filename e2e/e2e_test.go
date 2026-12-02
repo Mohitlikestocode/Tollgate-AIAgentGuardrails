@@ -375,7 +375,7 @@ func TestLiteStackEndToEnd(t *testing.T) {
 		return strings.Contains(tgRun("tail", "-project", project, "-env", "prod", "-once", "-outcome", "deny", "-tool", "web.fetch"), "PII_BLOCKED")
 	})
 	// The log holds facts about calls, never their content.
-	if all := tgRun("tail", "-project", project, "-env", "prod", "-once", "-n", "500"); strings.Contains(all, "carol@example.com") || strings.Contains(all, "asha.rao") || strings.Contains(all, "9000") {
+	if all := tgRun("tail", "-project", project, "-env", "prod", "-once", "-n", "500"); strings.Contains(all, "carol@example.com") || strings.Contains(all, "asha.rao") || strings.Contains(all, "98765") || strings.Contains(all, "[REDACTED:") {
 		t.Fatalf("the decision log must not contain call content:\n%s", all)
 	}
 

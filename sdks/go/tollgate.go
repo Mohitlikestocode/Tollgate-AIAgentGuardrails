@@ -40,6 +40,10 @@ type Options struct {
 	// TenantID and EnvironmentID are the ids a bundle must name. Creating the SDK key shows both.
 	TenantID      string
 	EnvironmentID string
+	// MinVersion is the oldest bundle version you will ever accept, even on a first start with no cache. Without it a
+	// fresh client takes whatever validly signed bundle it is given first, including an old and weaker one.
+	// Raise it when you retire old bundles. 0 means no floor.
+	MinVersion uint64
 	// CachePath is where the last good bundle is kept so a restart works with the relay down.
 	// Empty means no cache.
 	CachePath string
@@ -86,11 +90,15 @@ func New(o Options) (*Client, error) {
 	}
 	if o.HTTPClient == nil {
 		// No overall timeout: the stream is long lived. Dialing and headers still time out.
-		o.HTTPClient = &http.Client{Transport: &http.Transport{
-			Proxy:                 http.ProxyFromEnvironment,
-			TLSHandshakeTimeout:   10 * time.Second,
-			ResponseHeaderTimeout: 15 * time.Second,
-		}}
+		o.HTTPClient = &http.Client{
+			Transport: &http.Transport{
+				Proxy:                 http.ProxyFromEnvironment,
+				TLSHandshakeTimeout:   10 * time.Second,
+				ResponseHeaderTimeout: 15 * time.Second,
+			},
+			// The SDK key is sent as a header. Never follow a redirect with it.
+			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		}
 	}
 	if o.Logger == nil {
 		o.Logger = slog.Default()
@@ -150,8 +158,12 @@ func (c *Client) Resolve(ruleKey, agentID string) (enforce, shadow *compiler.Ver
 // install verifies a bundle and, if it is good, makes it current. It returns an error when the
 // bundle is refused. A bundle that is not newer than the current one is refused too.
 func (c *Client) install(s *compiler.Signed, fromCache bool) error {
+	newerThan := c.Version()
+	if floor := c.opts.MinVersion; floor > 0 && newerThan < floor-1 {
+		newerThan = floor - 1
+	}
 	b, err := compiler.Verify(s, c.pub, compiler.VerifyOpts{
-		Tenant: c.opts.TenantID, Environment: c.opts.EnvironmentID, NewerThan: c.Version(),
+		Tenant: c.opts.TenantID, Environment: c.opts.EnvironmentID, NewerThan: newerThan,
 	})
 	if err != nil {
 		return err

@@ -354,8 +354,8 @@ func TestTailFollowsNewDecisionsWithoutRepeating(t *testing.T) {
 	if strings.Count(out, "\n") != 3 || strings.Count(out, "DENY") != 1 {
 		t.Fatalf("each decision exactly once, in order:\n%s", out)
 	}
-	if !strings.Contains(api.last(), "after_id=3") {
-		t.Fatalf("the tail asks for rows after the last it saw: %s", api.last())
+	if !strings.Contains(api.last(), "after_id=") {
+		t.Fatalf("the tail asks for newer rows, looking a little way back: %s", api.last())
 	}
 }
 
@@ -392,5 +392,54 @@ func TestAnUnreachableServerIsExplainedNotCrashed(t *testing.T) {
 	r.env.Getenv = func(k string) string { return map[string]string{"TG_URL": "http://127.0.0.1:1", "TG_TOKEN": token}[k] }
 	if code := r.run("policy", "list"); code != 1 || !strings.Contains(r.err.String(), "cannot reach") {
 		t.Fatalf("%d %s", code, r.err)
+	}
+}
+
+func TestTailNeverPrintsControlCharacters(t *testing.T) {
+	api := newAPI(t)
+	nasty := decision(1, "deny", "enforce")
+	nasty["tool"] = "evil\x1b[2J\x1b[Hfake"
+	nasty["agentId"] = "a\r\nb"
+	api.decisions = []map[string]any{nasty}
+	r := loggedIn(t, api)
+	r.run("tail", "-project", "p", "-env", "prod", "-once")
+	out := r.out.String()
+	if strings.ContainsAny(out, "\x1b\r") || strings.Count(out, "\n") != 1 {
+		t.Fatalf("a hostile tool name must not move the cursor or add lines: %q", out)
+	}
+	if !strings.Contains(out, "evil[2J[Hfake") {
+		t.Fatalf("the readable part stays: %q", out)
+	}
+}
+
+func TestTailCatchesARowThatWasCommittedLate(t *testing.T) {
+	api := newAPI(t)
+	api.decisions = []map[string]any{decision(1, "allow", "enforce"), decision(5, "allow", "enforce")}
+	r := loggedIn(t, api)
+	ctx, cancel := context.WithCancel(context.Background())
+	old := notifyContext
+	notifyContext = func() (context.Context, context.CancelFunc) { return ctx, cancel }
+	defer func() { notifyContext = old }()
+
+	polls := 0
+	r.env.Sleep = func(c context.Context, d time.Duration) {
+		polls++
+		api.mu.Lock()
+		switch polls {
+		case 1:
+			// Id 3 was handed out before id 5 but committed after it. A tail that only asks for ids above 5 loses it.
+			api.decisions = append(api.decisions, decision(3, "deny", "enforce"))
+		case 3:
+			cancel()
+		}
+		api.mu.Unlock()
+	}
+	r.run("tail", "-project", "p", "-env", "prod")
+	out := r.out.String()
+	if strings.Count(out, "DENY") != 1 {
+		t.Fatalf("the late row must appear once:\n%s", out)
+	}
+	if strings.Count(out, "ALLOW") != 2 {
+		t.Fatalf("rows already shown must not be shown again:\n%s", out)
 	}
 }

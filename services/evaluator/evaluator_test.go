@@ -35,7 +35,7 @@ func content(action string, tool, phase string, dets ...string) compiler.Spec {
 
 const refundCedar = `
 permit (principal in Tollgate::AgentGroup::"support-agents", action == Tollgate::Action::"call_tool", resource == Tollgate::Tool::"crm.refund")
-  when { context.args.amount <= 5000 };
+  when { context.args.amount.lessThanOrEqual(decimal("5000.00")) };
 forbid (principal, action == Tollgate::Action::"call_tool", resource in Tollgate::ToolGroup::"destructive")
   unless { context.approved_by_human };
 `
@@ -107,7 +107,7 @@ func TestBrokenCedarFollowsFailureMode(t *testing.T) {
 
 func TestNumbersAndNestedArgsReachCedar(t *testing.T) {
 	e := New(nil)
-	text := `permit (principal, action == Tollgate::Action::"call_tool", resource == Tollgate::Tool::"t") when { context.args.order.total <= 10 && context.args.rate.lessThan(decimal("0.5")) && context.args.tags.contains("ok") };`
+	text := `permit (principal, action == Tollgate::Action::"call_tool", resource == Tollgate::Tool::"t") when { context.args.order.total.lessThanOrEqual(decimal("10.00")) && context.args.rate.lessThan(decimal("0.5")) && context.args.tags.contains("ok") };`
 	b := bundle(enforce("r", perm(text, "t", "closed")))
 	args := map[string]any{"order": map[string]any{"total": json.Number("9")}, "rate": 0.25, "tags": []any{"ok", "x"}}
 	if r := e.Evaluate(b, call("t", args)); r.Outcome != Allow {
@@ -153,7 +153,7 @@ func TestDetectorsFindRealOnesAndSkipLookAlikes(t *testing.T) {
 		{"api_key", "key tg_live_abcdefghijklmnop1234", 1},
 	}
 	for _, c := range cases {
-		if got := len(detectors[c.det].scan(c.text)); got != c.want {
+		if got := len(detectors[c.det].find(normalise(c.text).text)); got != c.want {
 			t.Errorf("%s in %q: found %d, want %d", c.det, c.text, got, c.want)
 		}
 	}

@@ -3,11 +3,13 @@
 //	TG_RELAY_DATABASE_URL  required. Postgres URL that logs in as a member of tg_relay (ADR 0011).
 //	TG_RELAY_ADDR          listen address, default 127.0.0.1:8082. Set 0.0.0.0:8082 to accept outside clients.
 //	TG_RELAY_MAX_CONNS     connection limit, default 10000. It is a limit, not a measured capacity.
+//	TG_RELAY_MAX_CONNS_PER_KEY  limit per SDK key, default 0 (none). A fleet normally shares one key.
 package main
 
 import (
 	"context"
 	"errors"
+	"github.com/tollgate/tollgate/internal/health"
 	"log/slog"
 	"net/http"
 	"os"
@@ -27,6 +29,7 @@ func main() {
 		os.Exit(1)
 	}
 	addr := env("TG_RELAY_ADDR", "127.0.0.1:8082")
+	health.Maybe(os.Args, health.Local(addr))
 	maxConns, err := strconv.Atoi(env("TG_RELAY_MAX_CONNS", "10000"))
 	if err != nil || maxConns < 0 {
 		log.Error("TG_RELAY_MAX_CONNS must be a whole number, 0 or more")
@@ -43,7 +46,13 @@ func main() {
 	}
 	defer store.Close()
 
+	perKey, err := strconv.Atoi(env("TG_RELAY_MAX_CONNS_PER_KEY", "0"))
+	if err != nil || perKey < 0 {
+		log.Error("TG_RELAY_MAX_CONNS_PER_KEY must be a whole number, 0 or more")
+		os.Exit(1)
+	}
 	hub := relay.NewHub(maxConns)
+	hub.SetMaxPerKey(perKey)
 	go relay.Sync(ctx, store, hub, 10*time.Second, log)
 
 	rs := relay.NewServer(store, hub, relay.Config{Logger: log})

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -26,6 +27,7 @@ type Reporter struct {
 	dropped  atomic.Int64
 	sent     atomic.Int64
 	flush    time.Duration
+	batch    int // events per request. Halved when the relay says a request was too large.
 }
 
 // NewReporter makes a reporter. queueSize and flush are limits and intervals we chose, not measured values.
@@ -43,6 +45,7 @@ func NewReporter(relayURL, sdkKey string, queueSize int, flush time.Duration, lo
 		relayURL: strings.TrimRight(relayURL, "/"), key: sdkKey, log: log, flush: flush,
 		client: &http.Client{Timeout: 10 * time.Second},
 		queue:  make(chan relay.DecisionEvent, queueSize),
+		batch:  relay.MaxDecisionBatch,
 	}
 }
 
@@ -82,15 +85,27 @@ func (r *Reporter) Run(ctx context.Context) {
 			return
 		case e := <-r.queue:
 			pending = append(pending, e)
-			if len(pending) < relay.MaxDecisionBatch {
+			if len(pending) < r.batch {
 				continue
 			}
 		case <-tick.C:
 		}
 		pending = r.drain(pending)
 		for len(pending) > 0 {
-			n := min(len(pending), relay.MaxDecisionBatch)
-			if err := r.send(ctx, pending[:n]); err != nil {
+			n := min(len(pending), r.batch)
+			err := r.send(ctx, pending[:n])
+			if errors.Is(err, errTooLarge) {
+				// Many long names can make a batch bigger than the relay accepts. Send smaller ones. A single event
+				// that is still too large can never be stored, so it is dropped rather than retried forever.
+				if n == 1 {
+					r.dropped.Add(1)
+					pending = pending[1:]
+				} else {
+					r.batch = max(1, n/2)
+				}
+				continue
+			}
+			if err != nil {
 				failures++
 				r.log.Warn("could not send decisions, will retry", "err", err, "queued", len(pending))
 				// Keep the batch, but never hold more than the queue size: the oldest go first.
@@ -98,7 +113,10 @@ func (r *Reporter) Run(ctx context.Context) {
 					pending = pending[over:]
 					r.dropped.Add(int64(over))
 				}
-				time.Sleep(time.Duration(min(failures, 10)) * 200 * time.Millisecond)
+				select {
+				case <-ctx.Done():
+				case <-time.After(time.Duration(min(failures, 10)) * 200 * time.Millisecond):
+				}
 				break
 			}
 			failures = 0
@@ -107,6 +125,8 @@ func (r *Reporter) Run(ctx context.Context) {
 		}
 	}
 }
+
+var errTooLarge = errors.New("the relay says the request is too large")
 
 func (r *Reporter) drain(pending []relay.DecisionEvent) []relay.DecisionEvent {
 	for {
@@ -139,6 +159,9 @@ func (r *Reporter) send(ctx context.Context, events []relay.DecisionEvent) error
 	}
 	defer res.Body.Close()
 	_, _ = io.Copy(io.Discard, res.Body)
+	if res.StatusCode == http.StatusRequestEntityTooLarge {
+		return errTooLarge
+	}
 	if res.StatusCode == http.StatusBadRequest {
 		// The relay will never accept this batch. Dropping it is better than retrying forever.
 		r.dropped.Add(int64(len(events)))

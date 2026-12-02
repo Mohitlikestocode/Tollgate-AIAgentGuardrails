@@ -8,6 +8,7 @@ package main
 import (
 	"crypto/ecdsa"
 	"errors"
+	"github.com/tollgate/tollgate/internal/health"
 	"io/fs"
 	"log"
 	"net/http"
@@ -22,6 +23,7 @@ import (
 func main() {
 	addr := env("TG_COMPILER_ADDR", "127.0.0.1:8081")
 	keyFile := env("TG_SIGNING_KEY_FILE", "tollgate-signing-key.pem")
+	health.Maybe(os.Args, health.Local(addr))
 	token := os.Getenv("TG_COMPILER_TOKEN")
 	if len(token) < compiler.MinTokenLength {
 		log.Fatalf("set TG_COMPILER_TOKEN to a secret of at least %d characters", compiler.MinTokenLength)

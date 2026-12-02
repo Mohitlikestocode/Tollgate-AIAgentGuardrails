@@ -5,15 +5,20 @@ import (
 	"fmt"
 	"math"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/cedar-policy/cedar-go"
 	"github.com/cedar-policy/cedar-go/types"
 )
 
-type cedarCache struct{ m sync.Map } // merged rule text -> *cedar.PolicySet
+type cedarCache struct {
+	m sync.Map // merged rule text -> *cedar.PolicySet
+	n atomic.Int64
+}
 
 func (cc *cedarCache) get(key, text string) (*cedar.PolicySet, error) {
 	if v, ok := cc.m.Load(key); ok {
@@ -22,6 +27,10 @@ func (cc *cedarCache) get(key, text string) (*cedar.PolicySet, error) {
 	ps, err := cedar.NewPolicySetFromBytes("rules.cedar", []byte(text))
 	if err != nil {
 		return nil, err
+	}
+	if cc.n.Add(1) > 1000 { // bounded: forget everything and start again
+		cc.m.Range(func(k, _ any) bool { cc.m.Delete(k); return true })
+		cc.n.Store(1)
 	}
 	cc.m.Store(key, ps)
 	return ps, nil
@@ -60,8 +69,9 @@ func (e *Evaluator) checkPermissions(jobs []job, c Call) Decision {
 		return fail()
 	}
 	decision, diag := ps.IsAuthorized(entities, req)
-	if len(diag.Errors) > 0 && decision != cedar.Allow {
-		// A rule that errors while evaluating is a check that could not run.
+	if len(diag.Errors) > 0 {
+		// Cedar skips a rule that errors, so a forbid that cannot be evaluated would be silently ignored and the
+		// call allowed. Any error is a check that could not run, whatever the decision would have been.
 		return fail()
 	}
 	if decision != cedar.Allow {
@@ -128,8 +138,11 @@ func toCedarMap(m map[string]any) (cedar.RecordMap, error) {
 	return out, nil
 }
 
-// toCedar converts decoded JSON to a Cedar value. Whole numbers become Long, other numbers Decimal.
-// JSON null has no Cedar form, so it is left out (ok is false).
+// toCedar converts decoded JSON to a Cedar value. Every number becomes a Cedar Decimal, whole or not, so a rule
+// compares numbers one way every time: context.args.amount.lessThanOrEqual(decimal("5000.00")).
+// (Mixing Long for whole numbers and Decimal for the rest made a rule work for 4000 and fail for 49.99.)
+// A number with more than four decimal places has no Decimal form, so it is an error and the rule's failureMode decides.
+// JSON null has no Cedar form, so it is left out (ok is false), and a rule that reads it then errors.
 func toCedar(v any) (types.Value, bool, error) {
 	switch x := v.(type) {
 	case nil:
@@ -139,18 +152,11 @@ func toCedar(v any) (types.Value, bool, error) {
 	case bool:
 		return cedar.Boolean(x), true, nil
 	case int:
-		return cedar.Long(x), true, nil
+		return intToDecimal(int64(x))
 	case int64:
-		return cedar.Long(x), true, nil
+		return intToDecimal(x)
 	case json.Number:
-		if i, err := x.Int64(); err == nil {
-			return cedar.Long(i), true, nil
-		}
-		f, err := x.Float64()
-		if err != nil {
-			return nil, false, err
-		}
-		return floatToCedar(f)
+		return numberToDecimal(x.String())
 	case float64:
 		return floatToCedar(x)
 	case []any:
@@ -175,12 +181,36 @@ func toCedar(v any) (types.Value, bool, error) {
 	return nil, false, fmt.Errorf("cannot use a %T in a permission check", v)
 }
 
+func intToDecimal(i int64) (types.Value, bool, error) {
+	d, err := cedar.NewDecimalFromInt(i)
+	if err != nil {
+		return nil, false, err
+	}
+	return d, true, nil
+}
+
+// numberToDecimal reads a JSON number exactly. A number written with an exponent goes through a float.
+func numberToDecimal(s string) (types.Value, bool, error) {
+	if strings.ContainsAny(s, "eE") {
+		f, err := strconv.ParseFloat(s, 64)
+		if err != nil {
+			return nil, false, err
+		}
+		return floatToCedar(f)
+	}
+	if !strings.Contains(s, ".") {
+		s += ".0"
+	}
+	d, err := cedar.ParseDecimal(s)
+	if err != nil {
+		return nil, false, err
+	}
+	return d, true, nil
+}
+
 func floatToCedar(f float64) (types.Value, bool, error) {
 	if math.IsNaN(f) || math.IsInf(f, 0) {
 		return nil, false, fmt.Errorf("not a real number")
-	}
-	if f == math.Trunc(f) && math.Abs(f) < 1<<53 {
-		return cedar.Long(int64(f)), true, nil
 	}
 	d, err := cedar.NewDecimalFromFloat(f)
 	if err != nil {

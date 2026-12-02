@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 
 	"gopkg.in/yaml.v3"
 )
@@ -131,6 +132,11 @@ func Validate(g *Guardrail, root *yaml.Node) []Issue {
 	if s.Type != TypeFlag {
 		if len(s.AppliesTo.Tools) == 0 {
 			v.errf([]string{"spec", "appliesTo", "tools"}, "appliesTo.tools needs at least one tool name")
+		}
+		for _, t := range s.AppliesTo.Tools {
+			if t == "" || len(t) > 200 || strings.ContainsFunc(t, unicode.IsControl) {
+				v.errf([]string{"spec", "appliesTo", "tools"}, "a tool name or pattern must be 1 to 200 printable characters. * matches any run of characters")
+			}
 		}
 		// A tool permission is checked on the way in, so its phase may be left out.
 		phaseOptional := s.Type == TypeToolPermission && s.AppliesTo.Phase == ""

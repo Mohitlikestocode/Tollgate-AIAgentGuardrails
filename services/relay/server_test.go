@@ -404,3 +404,77 @@ func TestSyncLoadsThenFollowsChanges(t *testing.T) {
 	src.changes <- struct{}{}
 	waitFor(2) // picked up after a change notice
 }
+
+func TestARevokedKeyLosesItsOpenStream(t *testing.T) {
+	srv, hub, st := setup(t, Config{AuthCacheTTL: 60 * time.Millisecond, PingEvery: time.Hour})
+	hub.Set("env1", up(1))
+	_, ch := open(t, srv, goodKey, "")
+	if e := next(t, ch); e.Name != "snapshot" {
+		t.Fatalf("%+v", e)
+	}
+	st.revoked.Store(true)
+	var reset bool
+	deadline := time.After(3 * time.Second)
+	for !reset {
+		select {
+		case e, ok := <-ch:
+			if !ok {
+				t.Fatal("the stream ended without saying why")
+			}
+			reset = e.Name == "reset" && strings.Contains(string(e.Data), "revoked")
+		case <-deadline:
+			t.Fatal("a revoked key must lose its stream")
+		}
+	}
+	if c, _ := hub.Stats(); c != 0 {
+		time.Sleep(50 * time.Millisecond)
+		if c, _ := hub.Stats(); c != 0 {
+			t.Fatalf("the slot must be freed, %d connections", c)
+		}
+	}
+}
+
+func TestRefusedKeysAreRememberedBrieflySoJunkDoesNotHitTheDatabase(t *testing.T) {
+	srv, _, st := setup(t, Config{NegativeAuthTTL: 200 * time.Millisecond})
+	before := st.calls.Load()
+	for i := 0; i < 20; i++ {
+		res, _ := open(t, srv, "tg_live_junkjunkjunkjunkjunkjunkjunkjunkjunkjunkjunk", "")
+		if res.StatusCode != 401 {
+			t.Fatalf("want 401, got %d", res.StatusCode)
+		}
+	}
+	if got := st.calls.Load() - before; got != 1 {
+		t.Fatalf("twenty tries with one bad key should cost one lookup, got %d", got)
+	}
+	time.Sleep(250 * time.Millisecond)
+	open(t, srv, "tg_live_junkjunkjunkjunkjunkjunkjunkjunkjunkjunkjunk", "")
+	if got := st.calls.Load() - before; got != 2 {
+		t.Fatalf("after the memory expires the key is looked up again, got %d lookups", got)
+	}
+}
+
+func TestOneKeyCannotUseEverySlotWhenALimitIsSet(t *testing.T) {
+	h := NewHub(10)
+	h.SetMaxPerKey(2)
+	a1, _ := h.SubscribeKey("e", "key-a")
+	a2, _ := h.SubscribeKey("e", "key-a")
+	if _, err := h.SubscribeKey("e", "key-a"); err != ErrFull {
+		t.Fatalf("a third connection on one key must be refused, got %v", err)
+	}
+	if b, err := h.SubscribeKey("e", "key-b"); err != nil {
+		t.Fatalf("another key still has room: %v", err)
+	} else {
+		b.Close()
+	}
+	a1.Close()
+	if _, err := h.SubscribeKey("e", "key-a"); err != nil {
+		t.Fatalf("a freed slot is usable: %v", err)
+	}
+	a2.Close()
+	h2 := NewHub(0)
+	for i := 0; i < 50; i++ {
+		if _, err := h2.SubscribeKey("e", "same"); err != nil {
+			t.Fatal("with no limit set one key can hold many connections: a fleet shares a key")
+		}
+	}
+}

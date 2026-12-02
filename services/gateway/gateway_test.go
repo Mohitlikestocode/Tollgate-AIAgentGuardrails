@@ -51,7 +51,7 @@ func injectionBlock() compiler.Item {
 
 func refundPerm() compiler.Item {
 	return enforce("refunds", compiler.Spec{Type: compiler.TypeToolPermission, FailureMode: "closed", AppliesTo: tools("crm.refund"),
-		Cedar: `permit (principal in Tollgate::AgentGroup::"support-agents", action == Tollgate::Action::"call_tool", resource == Tollgate::Tool::"crm.refund") when { context.args.amount <= 5000 };`})
+		Cedar: `permit (principal in Tollgate::AgentGroup::"support-agents", action == Tollgate::Action::"call_tool", resource == Tollgate::Tool::"crm.refund") when { context.args.amount.lessThanOrEqual(decimal("5000.00")) };`})
 }
 
 // upstream is a fake tool server. It records what it received and answers with whatever the test sets.
@@ -160,7 +160,7 @@ func TestIdentityIsRequiredAndSigned(t *testing.T) {
 	other := &Server{AgentSecret: ""}
 	req, _ := http.NewRequest("POST", "http://x/mcp/toolbox", nil)
 	SignRequest(req, "", "a", nil)
-	if _, err := identify(req, other.AgentSecret); err == nil {
+	if _, err := identify(req, other.AgentSecret, time.Now()); err == nil {
 		t.Fatal("an empty secret must never authenticate anyone")
 	}
 }
@@ -175,7 +175,7 @@ func TestAllowedCallPassesThroughAndHidesTheAgentsCredentials(t *testing.T) {
 		t.Fatal("the session id from the tool server must reach the agent")
 	}
 	h := r.up.lastHdr
-	if h.Get("Authorization") != "" || h.Get(HeaderAgent) != "" || h.Get(HeaderSignature) != "" || h.Get(HeaderGroups) != "" {
+	if h.Get("Authorization") != "" || h.Get(HeaderAgent) != "" || h.Get(HeaderSignature) != "" || h.Get(HeaderGroups) != "" || h.Get(HeaderTimestamp) != "" {
 		t.Fatalf("the tool server must not see the agent's credentials or identity headers: %v", h)
 	}
 	if h.Get("X-Upstream-Key") != "up-secret" {
@@ -196,16 +196,19 @@ func TestPermissionDenialNeverReachesTheToolServer(t *testing.T) {
 	if r.up.count() != 0 {
 		t.Fatal("a denied call must not be forwarded")
 	}
-	// A refund within the limit goes through, with the number intact.
-	r.post(t, callBody("crm.refund", map[string]any{"amount": 4000}), nil)
-	if r.up.count() != 1 || !strings.Contains(string(r.up.lastRaw), `"amount":4000`) {
-		t.Fatalf("an allowed refund must be forwarded: %s", r.up.lastRaw)
+	// Whole numbers and decimals are compared the same way, so both pass when they are within the limit.
+	for _, amount := range []string{"4000", "4000.5", "49.99"} {
+		before := r.up.count()
+		_, body = r.post(t, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"crm.refund","arguments":{"amount":`+amount+`}}}`, nil)
+		if r.up.count() != before+1 || !strings.Contains(string(r.up.lastRaw), `"amount":`+amount) {
+			t.Fatalf("an allowed refund of %s must be forwarded with the number intact: %s %s", amount, r.up.lastRaw, body)
+		}
 	}
-	// Cedar treats a whole number and a decimal as different types. A rule written with <= against a whole
-	// number cannot compare a decimal, so with failureMode closed that call is refused, not waved through.
-	_, body = r.post(t, callBody("crm.refund", map[string]any{"amount": 4000.5}), nil)
-	if _, reason := errorOf(t, body); reason != evaluator.ReasonFailClosed || r.up.count() != 1 {
-		t.Fatalf("a decimal against a whole-number rule must fail closed: %s", body)
+	// An amount that is not a number cannot be compared: the rule fails closed.
+	before := r.up.count()
+	_, body = r.post(t, callBody("crm.refund", map[string]any{"amount": "lots"}), nil)
+	if _, reason := errorOf(t, body); reason != evaluator.ReasonFailClosed || r.up.count() != before {
+		t.Fatalf("a non-numeric amount must fail closed: %s", body)
 	}
 }
 
@@ -251,8 +254,8 @@ func TestResponseIsScannedInJSONAndStreams(t *testing.T) {
 	if strings.Contains(s, "bob@example.com") || strings.Contains(s, "x@y.io") {
 		t.Fatalf("the answer in the stream must be redacted: %s", s)
 	}
-	if !strings.Contains(s, "a@b.co") {
-		t.Fatalf("a progress notice is not the answer and passes through: %s", s)
+	if strings.Contains(s, "a@b.co") || !strings.Contains(s, "notifications/progress") {
+		t.Fatalf("a progress notice is scanned too: it is delivered, with its personal data redacted: %s", s)
 	}
 	if !strings.Contains(s, "event: message") || !strings.Contains(s, "id: 1") {
 		t.Fatalf("event fields must survive: %s", s)
@@ -307,8 +310,8 @@ func TestUnknownServerAndUnreachableServer(t *testing.T) {
 	}
 	r.srv.Upstreams["toolbox"] = Upstream{URL: "http://127.0.0.1:1"}
 	_, body := r.post(t, callBody("x", nil), nil)
-	if _, reason := errorOf(t, body); reason != "UPSTREAM_UNAVAILABLE" || !strings.Contains(string(body), `"id":1`) {
-		t.Fatalf("%s", body)
+	if !strings.Contains(string(body), `"error":"upstream_unavailable"`) || !strings.Contains(string(body), `"id":1`) || strings.Contains(string(body), `"reason"`) {
+		t.Fatalf("a fault is not a rule verdict, so it has no reason code: %s", body)
 	}
 }
 
@@ -513,4 +516,17 @@ func TestHealth(t *testing.T) {
 	if !bytes.Contains(b, []byte(`"bundleVersion":7`)) {
 		t.Fatalf("%s", b)
 	}
+}
+
+// contentRuleForTool is a rule that redacts emails in the arguments of any tool matching the pattern.
+func contentRuleForTool(pattern string) compiler.Spec {
+	return compiler.Spec{Type: compiler.TypeContentRule, Detectors: []string{"email_address"}, Action: "redact",
+		AppliesTo: compiler.AppliesTo{Tools: []string{pattern}, Phase: "request"}, FailureMode: "closed"}
+}
+
+// contextUntil returns a context that ends when ch is closed.
+func contextUntil(ch <-chan struct{}) context.Context {
+	ctx, cancel := context.WithCancel(context.Background())
+	go func() { <-ch; cancel() }()
+	return ctx
 }

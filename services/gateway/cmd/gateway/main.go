@@ -11,6 +11,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/tollgate/tollgate/internal/health"
 	"log/slog"
 	"net/http"
 	"os"
@@ -30,6 +31,10 @@ type fileConfig struct {
 	PublicKeyFile string                      `json:"publicKeyFile"`
 	CachePath     string                      `json:"cachePath"`
 	Servers       map[string]gateway.Upstream `json:"servers"`
+	// AllowWithoutBundle lets calls through before the first bundle arrives. Off by default.
+	AllowWithoutBundle bool `json:"allowWithoutBundle"`
+	// AllowServerStream lets the tool server's own GET stream through. Its messages are not scanned. Off by default.
+	AllowServerStream bool `json:"allowServerStream"`
 }
 
 func main() {
@@ -58,6 +63,7 @@ func main() {
 	if cfg.Listen == "" {
 		cfg.Listen = "127.0.0.1:8083"
 	}
+	health.Maybe(os.Args, health.Local(cfg.Listen))
 	pub, err := os.ReadFile(cfg.PublicKeyFile)
 	if err != nil {
 		die("cannot read the pinned public key", "path", cfg.PublicKeyFile, "err", err)
@@ -77,7 +83,7 @@ func main() {
 	rep := gateway.NewReporter(cfg.RelayURL, key, 10000, time.Second, log)
 	go rep.Run(ctx)
 
-	gw := &gateway.Server{Upstreams: cfg.Servers, AgentSecret: agentSecret, Checker: sdk, Reporter: rep, Log: log, BundleVersion: sdk.Version}
+	gw := &gateway.Server{Upstreams: cfg.Servers, AgentSecret: agentSecret, Checker: sdk, Reporter: rep, Log: log, BundleVersion: sdk.Version, AllowWithoutBundle: cfg.AllowWithoutBundle, AllowServerStream: cfg.AllowServerStream}
 	srv := &http.Server{Addr: cfg.Listen, Handler: gw.Handler(), ReadHeaderTimeout: 5 * time.Second}
 	go func() {
 		<-ctx.Done()

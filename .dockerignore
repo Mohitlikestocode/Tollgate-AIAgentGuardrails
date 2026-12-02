@@ -1,0 +1,9 @@
+.git
+**/bin
+**/obj
+**/node_modules
+web/dist
+bench/results
+tollgate-handoff.zip
+*.pem
+.env

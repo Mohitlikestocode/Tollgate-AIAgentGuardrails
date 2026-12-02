@@ -7,7 +7,9 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -16,7 +18,6 @@ import (
 const (
 	MaxDecisionBatch = 500
 	maxDecisionBody  = 1 << 20 // 1 MB
-	maxClockSkew     = 24 * time.Hour
 )
 
 var (
@@ -54,6 +55,29 @@ func validateDecision(e DecisionEvent) error {
 	return nil
 }
 
+// cleanText removes control characters (including NUL, which Postgres refuses in text) and invalid UTF-8, and cuts
+// the text to max characters. Agent names and tool names come from outside, so they are never trusted as they arrive.
+func cleanText(s string, max int) string {
+	var b strings.Builder
+	n := 0
+	for _, r := range s {
+		if r == utf8.RuneError || unicode.IsControl(r) || r == 0x2028 || r == 0x2029 {
+			continue
+		}
+		if n++; n > max {
+			break
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
+}
+
+func sanitizeDecision(e DecisionEvent) DecisionEvent {
+	e.AgentID, e.Tool = cleanText(e.AgentID, 200), cleanText(e.Tool, 200)
+	e.Rule, e.Reason, e.TraceID = cleanText(e.Rule, 500), cleanText(e.Reason, 100), cleanText(e.TraceID, 64)
+	return e
+}
+
 func (s *Server) decisions(w http.ResponseWriter, r *http.Request) {
 	p, ok := s.authenticate(w, r)
 	if !ok {
@@ -81,31 +105,30 @@ func (s *Server) decisions(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 400, map[string]string{"code": "INVALID_REQUEST", "message": fmt.Sprintf("Send 1 to %d decisions per request.", MaxDecisionBatch)})
 		return
 	}
+
+	// One bad event must not cost the good ones: clean each, keep the valid, and say how many were refused.
+	valid := make([]DecisionEvent, 0, len(in.Decisions))
+	var firstProblem string
 	for i, e := range in.Decisions {
+		e = sanitizeDecision(e)
 		if err := validateDecision(e); err != nil {
-			writeJSON(w, 400, map[string]string{"code": "INVALID_REQUEST", "message": fmt.Sprintf("decision %d: %v", i, err)})
-			return
+			if firstProblem == "" {
+				firstProblem = fmt.Sprintf("decision %d: %v", i, err)
+			}
+			continue
 		}
+		valid = append(valid, e)
 	}
-	now := time.Now()
-	if err := s.Sink.InsertDecisions(r.Context(), p, in.Decisions, now); err != nil {
+	if len(valid) == 0 {
+		writeJSON(w, 400, map[string]string{"code": "INVALID_REQUEST", "message": "No valid decisions in the request. " + firstProblem})
+		return
+	}
+	// The relay's clock stamps the rows. A sender cannot backdate its own events.
+	if err := s.Sink.InsertDecisions(r.Context(), p, valid, time.Now()); err != nil {
 		s.cfg.Logger.Error("storing decisions failed", "err", err)
 		w.Header().Set("Retry-After", "5")
 		writeJSON(w, 503, map[string]string{"code": "UNAVAILABLE", "message": "Could not store decisions right now. Keep them and retry."})
 		return
 	}
-	writeJSON(w, 202, map[string]int{"accepted": len(in.Decisions)})
-}
-
-// eventTime picks the time to store: the sender's if it is believable, otherwise ours.
-// A gateway that was offline for a while sends old events with their real times.
-func eventTime(e DecisionEvent, now time.Time) time.Time {
-	if e.Time == nil {
-		return now
-	}
-	d := now.Sub(*e.Time)
-	if d > maxClockSkew || d < -time.Minute {
-		return now
-	}
-	return *e.Time
+	writeJSON(w, 202, map[string]int{"accepted": len(valid), "rejected": len(in.Decisions) - len(valid)})
 }

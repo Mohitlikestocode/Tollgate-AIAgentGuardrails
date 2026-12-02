@@ -15,11 +15,21 @@ type Hub struct {
 	subs     map[string]map[*Sub]struct{}
 	conns    int
 	maxConns int
+	perKey   map[string]int
+	maxKey   int
 }
 
 // NewHub makes a hub. maxConns of 0 or less means no limit.
 func NewHub(maxConns int) *Hub {
-	return &Hub{latest: map[string]Update{}, subs: map[string]map[*Sub]struct{}{}, maxConns: maxConns}
+	return &Hub{latest: map[string]Update{}, subs: map[string]map[*Sub]struct{}{}, maxConns: maxConns, perKey: map[string]int{}}
+}
+
+// SetMaxPerKey limits how many connections one SDK key may hold, so one key cannot use up every slot.
+// 0 means no limit, which is the default: a whole fleet normally shares one key.
+func (h *Hub) SetMaxPerKey(n int) {
+	h.mu.Lock()
+	h.maxKey = n
+	h.mu.Unlock()
 }
 
 // Set stores a bundle if it is newer than the one held, and wakes the environment's subscribers.
@@ -65,18 +75,28 @@ func (h *Hub) Stats() (conns, environments int) {
 type Sub struct {
 	h      *Hub
 	env    string
+	key    string
 	notify chan struct{}
 	once   sync.Once
 }
 
 // Subscribe registers a client for an environment.
-func (h *Hub) Subscribe(env string) (*Sub, error) {
+func (h *Hub) Subscribe(env string) (*Sub, error) { return h.SubscribeKey(env, "") }
+
+// SubscribeKey registers a client and counts it against its SDK key.
+func (h *Hub) SubscribeKey(env, key string) (*Sub, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if h.maxConns > 0 && h.conns >= h.maxConns {
 		return nil, ErrFull
 	}
-	s := &Sub{h: h, env: env, notify: make(chan struct{}, 1)}
+	if key != "" && h.maxKey > 0 && h.perKey[key] >= h.maxKey {
+		return nil, ErrFull
+	}
+	s := &Sub{h: h, env: env, key: key, notify: make(chan struct{}, 1)}
+	if key != "" {
+		h.perKey[key]++
+	}
 	if h.subs[env] == nil {
 		h.subs[env] = map[*Sub]struct{}{}
 	}
@@ -98,5 +118,10 @@ func (s *Sub) Close() {
 			delete(s.h.subs, s.env)
 		}
 		s.h.conns--
+		if s.key != "" {
+			if s.h.perKey[s.key]--; s.h.perKey[s.key] <= 0 {
+				delete(s.h.perKey, s.key)
+			}
+		}
 	})
 }

@@ -54,6 +54,7 @@ func TestValidateCatchesProblems(t *testing.T) {
 		{"leading zero step", [2]string{"[shadow, 1, 5, 25, 100]", "[shadow, 05, 100]"}, "must be shadow or a whole percent"},
 		{"nan gate", [2]string{"max: 0.02", "max: .nan"}, "real number"},
 		{"inf gate", [2]string{"max: 2 }", "max: .inf }"}, "real number"},
+		{"empty tool name", [2]string{`tools: ["email.send"]`, `tools: [""]`}, "tool name or pattern"},
 		{"alias", [2]string{"detectors: [email_address, phone_in, aadhaar, card_number]", "detectors: &d [email_address]"}, "anchors and aliases"},
 		{"steps not ending at 100", [2]string{"25, 100]", "25, 50]"}, "last step must be 100"},
 		{"steps shrinking", [2]string{"[shadow, 1, 5, 25, 100]", "[shadow, 5, 1, 100]"}, "steps must grow"},

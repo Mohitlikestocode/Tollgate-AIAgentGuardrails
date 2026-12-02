@@ -433,3 +433,58 @@ func TestCheckUsesTheCurrentBundle(t *testing.T) {
 		t.Fatalf("%+v", r)
 	}
 }
+
+func TestAFreshClientWithAFloorRefusesAnOlderBundle(t *testing.T) {
+	w := newWorld(t)
+	c := w.client(func(o *Options) { o.MinVersion = 10 })
+	for _, v := range []uint64{1, 5, 9} {
+		if err := c.install(w.bundle(v, nil), false); err == nil {
+			t.Errorf("v%d is below the floor of 10 and must be refused even though it is validly signed", v)
+		}
+	}
+	if c.Bundle() != nil {
+		t.Fatal("nothing below the floor may be installed")
+	}
+	if err := c.install(w.bundle(10, nil), false); err != nil {
+		t.Fatalf("the floor itself is accepted: %v", err)
+	}
+	if err := c.install(w.bundle(11, nil), false); err != nil {
+		t.Fatalf("newer is accepted: %v", err)
+	}
+}
+
+func TestAResetFromTheRelayIsLoudAndKeepsTheBundle(t *testing.T) {
+	w := newWorld(t)
+	var rejects atomic.Int32
+	c := w.client(func(o *Options) { o.OnReject = func(uint64, error) { rejects.Add(1) } })
+	if err := c.install(w.bundle(5, nil), false); err != nil {
+		t.Fatal(err)
+	}
+	c.handle("reset", `{"reason":"behind"}`)
+	if rejects.Load() != 1 || c.Rejected() != 1 || c.Version() != 5 {
+		t.Fatalf("a reset must be reported and must not change the bundle: rejects %d, rejected %d, v%d", rejects.Load(), c.Rejected(), c.Version())
+	}
+}
+
+func TestTheSDKNeverFollowsARedirectWithItsKey(t *testing.T) {
+	var hits atomic.Int32
+	other := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) { hits.Add(1) }))
+	defer other.Close()
+	srv := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		http.Redirect(rw, r, other.URL, http.StatusTemporaryRedirect)
+	}))
+	defer srv.Close()
+	k, _ := compiler.GenerateKey()
+	pem, _ := compiler.EncodePublicKey(&k.PublicKey)
+	c, err := New(Options{RelayURL: srv.URL, SDKKey: sdkKey, PublicKeyPEM: pem, TenantID: tenant, EnvironmentID: envID,
+		BackoffBase: time.Millisecond, BackoffMax: 2 * time.Millisecond,
+		Logger: slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelError}))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	start(t, c)
+	time.Sleep(150 * time.Millisecond)
+	if hits.Load() != 0 {
+		t.Fatal("the SDK followed a redirect and would have sent its SDK key to another address")
+	}
+}

@@ -24,7 +24,10 @@ type Config struct {
 	AuthCacheTTL time.Duration
 	// MaxAuthCache bounds the key cache.
 	MaxAuthCache int
-	Logger       *slog.Logger
+	// NegativeAuthTTL is how long a key that was refused is remembered, so a flood of bad keys does not become a
+	// flood of database queries. Default 5 seconds.
+	NegativeAuthTTL time.Duration
+	Logger          *slog.Logger
 }
 
 func (c *Config) defaults() {
@@ -39,6 +42,9 @@ func (c *Config) defaults() {
 	}
 	if c.MaxAuthCache <= 0 {
 		c.MaxAuthCache = 10000
+	}
+	if c.NegativeAuthTTL <= 0 {
+		c.NegativeAuthTTL = 5 * time.Second
 	}
 	if c.Logger == nil {
 		c.Logger = slog.Default()
@@ -59,6 +65,7 @@ type Server struct {
 
 type cached struct {
 	p       Principal
+	refused bool
 	expires time.Time
 }
 
@@ -86,6 +93,41 @@ func (s *Server) Handler() http.Handler {
 	return mux
 }
 
+// lookup finds who a key belongs to. Answers are remembered briefly: a good key for AuthCacheTTL, a refused one for
+// NegativeAuthTTL. A revoked key can keep working for up to AuthCacheTTL.
+func (s *Server) lookup(ctx context.Context, secret string) (Principal, error) {
+	sum := sha256.Sum256([]byte(secret))
+	now := time.Now()
+	s.mu.Lock()
+	if c, ok := s.cache[sum]; ok && now.Before(c.expires) {
+		s.mu.Unlock()
+		if c.refused {
+			return Principal{}, ErrUnauthorized
+		}
+		return c.p, nil
+	}
+	s.mu.Unlock()
+
+	p, err := s.store.Authenticate(ctx, secret)
+	if err != nil && !errors.Is(err, ErrUnauthorized) {
+		return Principal{}, err // a database problem is not an answer about the key: do not remember it
+	}
+	s.mu.Lock()
+	if len(s.cache) >= s.cfg.MaxAuthCache {
+		for k := range s.cache { // drop an arbitrary entry: simple and bounded
+			delete(s.cache, k)
+			break
+		}
+	}
+	if err != nil {
+		s.cache[sum] = cached{refused: true, expires: now.Add(s.cfg.NegativeAuthTTL)}
+	} else {
+		s.cache[sum] = cached{p: p, expires: now.Add(s.cfg.AuthCacheTTL)}
+	}
+	s.mu.Unlock()
+	return p, err
+}
+
 // authenticate checks the bearer key. It answers the client itself when the key is no good.
 func (s *Server) authenticate(w http.ResponseWriter, r *http.Request) (Principal, bool) {
 	auth := r.Header.Get("Authorization")
@@ -95,16 +137,7 @@ func (s *Server) authenticate(w http.ResponseWriter, r *http.Request) (Principal
 		writeJSON(w, 401, map[string]string{"code": "UNAUTHENTICATED", "message": "Send your SDK key as 'Authorization: Bearer tg_live_...'."})
 		return Principal{}, false
 	}
-	sum := sha256.Sum256([]byte(secret))
-	now := time.Now()
-	s.mu.Lock()
-	if c, ok := s.cache[sum]; ok && now.Before(c.expires) {
-		s.mu.Unlock()
-		return c.p, true
-	}
-	s.mu.Unlock()
-
-	p, err := s.store.Authenticate(r.Context(), secret)
+	p, err := s.lookup(r.Context(), secret)
 	if err != nil {
 		if errors.Is(err, ErrUnauthorized) {
 			writeJSON(w, 401, map[string]string{"code": "UNAUTHENTICATED", "message": "This SDK key is not valid. It may have been revoked."})
@@ -115,15 +148,6 @@ func (s *Server) authenticate(w http.ResponseWriter, r *http.Request) (Principal
 		}
 		return Principal{}, false
 	}
-	s.mu.Lock()
-	if len(s.cache) >= s.cfg.MaxAuthCache {
-		for k := range s.cache { // drop an arbitrary entry: simple and bounded
-			delete(s.cache, k)
-			break
-		}
-	}
-	s.cache[sum] = cached{p: p, expires: now.Add(s.cfg.AuthCacheTTL)}
-	s.mu.Unlock()
 	return p, true
 }
 
@@ -143,7 +167,7 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 		held = n
 	}
 
-	sub, err := s.hub.Subscribe(p.EnvironmentID)
+	sub, err := s.hub.SubscribeKey(p.EnvironmentID, p.KeyID)
 	if err != nil {
 		w.Header().Set("Retry-After", "5")
 		writeJSON(w, 503, map[string]string{"code": "RELAY_FULL", "message": "This relay is full. Retry shortly, with a random delay."})
@@ -203,6 +227,11 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 	}
 	ping := time.NewTicker(s.cfg.PingEvery)
 	defer ping.Stop()
+	// A key is only checked when the stream opens, so check it again from time to time: a revoked key must not
+	// keep an old stream alive. The answer usually comes from the cache, so this is one lookup per key, not per client.
+	secret := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+	recheck := time.NewTicker(s.cfg.AuthCacheTTL)
+	defer recheck.Stop()
 	for {
 		select {
 		case <-r.Context().Done():
@@ -213,6 +242,11 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 			}
 		case <-ping.C:
 			if err := write("ping", 0, map[string]int64{"ts": time.Now().Unix()}); err != nil {
+				return
+			}
+		case <-recheck.C:
+			if _, err := s.lookup(r.Context(), secret); errors.Is(err, ErrUnauthorized) {
+				_ = write("reset", 0, map[string]string{"reason": "this SDK key was revoked"})
 				return
 			}
 		}

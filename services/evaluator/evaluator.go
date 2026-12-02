@@ -12,7 +12,6 @@
 package evaluator
 
 import (
-	"path"
 	"sort"
 	"strings"
 	"time"
@@ -132,11 +131,33 @@ func applies(s compiler.Spec, c Call) bool {
 		return false
 	}
 	for _, pat := range s.AppliesTo.Tools {
-		if ok, _ := path.Match(pat, c.Tool); ok {
+		if matchTool(pat, c.Tool) {
 			return true
 		}
 	}
 	return false
+}
+
+// matchTool matches a tool name against a pattern in which * stands for any run of characters, including / and .
+// (path.Match would not let * cross a /, so a rule for "*" would miss a tool called "fs/delete").
+func matchTool(pattern, name string) bool {
+	parts := strings.Split(pattern, "*")
+	if len(parts) == 1 {
+		return pattern == name
+	}
+	if !strings.HasPrefix(name, parts[0]) {
+		return false
+	}
+	name = name[len(parts[0]):]
+	last := parts[len(parts)-1]
+	for _, mid := range parts[1 : len(parts)-1] {
+		i := strings.Index(name, mid)
+		if i < 0 {
+			return false
+		}
+		name = name[i+len(mid):]
+	}
+	return strings.HasSuffix(name, last)
 }
 
 // Evaluate checks a call against a bundle. A nil bundle means nothing is enforced yet: the call is allowed.
