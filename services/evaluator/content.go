@@ -200,10 +200,8 @@ func (e *Evaluator) classifierRule(spec compiler.Spec, c Call, res *Result) (out
 	if e.Classifier == nil {
 		return outcome{}, fmt.Errorf("no classifier is available")
 	}
-	text := res.Result
-	if c.Phase == "request" {
-		text = allStrings(res.Args)
-	}
+	// Look at everything the call carries: arguments (or a structured tool result held in Args) and the result text.
+	text := strings.TrimSpace(allStrings(res.Args) + "\n" + res.Result)
 	score, err := e.Classifier.Score(text)
 	if err != nil {
 		return outcome{}, err
