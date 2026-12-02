@@ -1,0 +1,33 @@
+{
+  "what": "The README quickstart from a completely cold start: no .env, no volumes, no built images, no Docker build cache, no Go module cache. Steps: make up, make demo, run the example agent in observe mode, publish with enforcement, run the agent again, tg tail.",
+  "result": {
+    "makeUpSeconds": 435,
+    "makeDemoSeconds": 47,
+    "agentAndRestSeconds": 22,
+    "totalSeconds": 504,
+    "allStepsSucceeded": true
+  },
+  "target": "SPEC section 19 Phase 1: a stranger runs the quickstart in 5 minutes (300 seconds)",
+  "targetMet": false,
+  "why": [
+    "make up builds the Go and .NET images from source after pulling the base images. That is 435 of the 504 seconds.",
+    "A stranger would also need to install Docker, Go and make first. That time is not counted.",
+    "Published images (GHCR, planned in the release pipeline) would remove the build and most of the pull time. The release pipeline is not built yet."
+  ],
+  "notMeasured": [
+    "a warm run (images already built)",
+    "a run by someone who has not seen the repo",
+    "a run on Docker Desktop for Windows or on macOS"
+  ],
+  "machine": {
+    "os": "Windows 11 host, steps run inside WSL2 Ubuntu 26.04 with Docker Engine 29.1.3 and Go 1.27.4",
+    "note": "the repository was on the Windows disk, mounted into WSL, which is slower than a native Linux disk",
+    "cpus": 18
+  },
+  "limits": [
+    "single run",
+    "residential network, download speed not recorded",
+    "Docker Desktop on this machine would not start, so the Docker Engine inside WSL was used"
+  ],
+  "measuredAtUtc": "2026-12-02T08:48:00Z"
+}
