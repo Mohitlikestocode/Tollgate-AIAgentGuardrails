@@ -1,0 +1,12 @@
+{
+  "tool": "manual check with tg and curl",
+  "date": "2026-12-02",
+  "what": "Sent 200 decisions to the relay in 2 batches of 100 on the Scale compose stack (Redpanda, ClickHouse, Valkey, decision sink).",
+  "accepted": 200,
+  "rowsInClickHouseWithFinal": 200,
+  "rowsSeenByTgTailFromPostgres": 200,
+  "limits": [
+    "A functional check of the path, not a throughput or latency measurement.",
+    "One run, on one machine inside WSL2."
+  ]
+}
