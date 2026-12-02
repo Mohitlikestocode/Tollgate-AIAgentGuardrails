@@ -18,7 +18,7 @@ Numbers appear only when they come from a file in [`bench/results/`](bench/resul
 - Every check is written to a decision log that holds no call content. `tg tail` shows it live.
 - A rule version can be rolled out in steps (`tg rollout start`). Agents are split into 10,000 fixed buckets, so 1% is
   the same agents each time. A separate statistical judge compares the new version with the old one at each step. A step
-  that passes moves on by itself. A step that fails is rolled back by itself. `tests` in `e2e/` start the whole stack
+  that passes moves on by itself. A step that fails is rolled back by itself. A test in `e2e/` starts the whole stack
   and check that a too-strict rule is stopped at the 5% step with no person acting.
 - The console runs against the real API (`VITE_API_MODE=live`, sign in with the admin token).
 
