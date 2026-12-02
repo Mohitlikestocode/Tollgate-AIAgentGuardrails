@@ -74,6 +74,18 @@ func (f *fakeAPI) serve(w http.ResponseWriter, r *http.Request) {
 		io.WriteString(w, `{"items":[{"id":"k-1","name":"gw","prefix":"tg_live_abcd","revokedAt":null},{"id":"k-2","name":"old","prefix":"tg_live_wxyz","revokedAt":"2026-12-01T00:00:00Z"}]}`)
 	case strings.HasSuffix(r.URL.Path, "/revoke"):
 		w.WriteHeader(204)
+	case r.URL.Path == "/v1/rollouts" && r.Method == "POST":
+		w.WriteHeader(201)
+		io.WriteString(w, rolloutJSON)
+	case r.URL.Path == "/v1/rollouts":
+		io.WriteString(w, `{"items":[`+rolloutJSON+`]}`)
+	case strings.HasPrefix(r.URL.Path, "/v1/rollouts/"):
+		if strings.Contains(r.URL.Path, "missing") {
+			w.WriteHeader(404)
+			io.WriteString(w, `{"code":"NOT_FOUND","message":"There is no such rollout."}`)
+			return
+		}
+		io.WriteString(w, rolloutJSON)
 	case r.URL.Path == "/v1/decisions":
 		f.mu.Lock()
 		defer f.mu.Unlock()
@@ -441,5 +453,49 @@ func TestTailCatchesARowThatWasCommittedLate(t *testing.T) {
 	}
 	if strings.Count(out, "ALLOW") != 2 {
 		t.Fatalf("rows already shown must not be shown again:\n%s", out)
+	}
+}
+
+const rolloutJSON = `{"id":"r-1","policyKey":"pii","env":"prod","status":"canary","fromVersion":1,"toVersion":2,"stepIndex":1,"steps":["shadow",5,100],"agentsOnNew":500,"agentsTotal":10000,` +
+	`"gates":[{"metric":"block_rate_delta","status":"waiting","value":null,"limit":2,"unit":"pt"},{"metric":"p99_latency_ms_delta","status":"pass","value":0.7,"limit":2,"unit":"ms"}]}`
+
+func TestRollouts(t *testing.T) {
+	api := newAPI(t)
+	r := loggedIn(t, api)
+	if code := r.run("rollout", "start", "-rule", "pii", "-version", "2", "-env", "prod", "-steps", "shadow,5%,100"); code != 0 {
+		t.Fatalf("%d %s", code, r.err)
+	}
+	api.mu.Lock()
+	body := api.bodies[len(api.bodies)-1]
+	api.mu.Unlock()
+	if !strings.Contains(body, `"steps":["shadow",5,100]`) || !strings.Contains(body, `"policyKey":"pii"`) {
+		t.Fatalf("body %s", body)
+	}
+	for _, want := range []string{"canary at 5%", "500 of 10000 agents", "no data yet", "0.7 ms"} {
+		if !strings.Contains(r.out.String(), want) {
+			t.Fatalf("missing %q in %s", want, r.out)
+		}
+	}
+	for _, action := range []string{"pause", "resume", "rollback", "promote"} {
+		if code := r.run("rollout", action, "r-1"); code != 0 {
+			t.Fatalf("%s: %d %s", action, code, r.err)
+		}
+		if got := api.last(); got != "POST /v1/rollouts/r-1:"+action {
+			t.Fatalf("%s", got)
+		}
+	}
+	if code := r.run("rollout", "status", "r-1"); code != 0 || api.last() != "GET /v1/rollouts/r-1" {
+		t.Fatalf("%d %s", code, api.last())
+	}
+	if code := r.run("rollout", "list", "-env", "prod"); code != 0 || api.last() != "GET /v1/rollouts?env=prod" {
+		t.Fatalf("%d %s", code, api.last())
+	}
+	if code := r.run("rollout", "status", "missing"); code != 1 || !strings.Contains(r.err.String(), "no such rollout") {
+		t.Fatalf("%d %s", code, r.err)
+	}
+	for _, bad := range [][]string{{"rollout"}, {"rollout", "start"}, {"rollout", "start", "-rule", "x", "-version", "2", "-env", "prod", "-steps", "fast"}, {"rollout", "pause"}, {"rollout", "dance"}, {"rollout", "list"}} {
+		if code := r.run(bad...); code != 2 {
+			t.Fatalf("%v gave %d", bad, code)
+		}
 	}
 }

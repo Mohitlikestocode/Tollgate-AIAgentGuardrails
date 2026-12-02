@@ -1,8 +1,12 @@
 #!/bin/sh
 # Creates .env with random secrets the first time. It never overwrites an existing .env.
 set -eu
-[ -f .env ] && exit 0
 rand() { head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n'; }
+# An older .env only gets the one secret added later. Nothing else is touched.
+if [ -f .env ]; then
+  grep -q '^TG_JUDGE_TOKEN=' .env || echo "TG_JUDGE_TOKEN=$(rand)" >> .env
+  exit 0
+fi
 umask 077
 cat > .env <<ENV
 # Created by scripts/init-env.sh. These secrets are only for this machine. Do not commit this file.
@@ -12,5 +16,6 @@ TG_RELAY_PASSWORD=$(rand)
 TG_ADMIN_TOKEN=$(rand)
 TG_COMPILER_TOKEN=$(rand)
 TG_AGENT_SECRET=$(rand)
+TG_JUDGE_TOKEN=$(rand)
 ENV
 echo "Created .env with new random secrets."

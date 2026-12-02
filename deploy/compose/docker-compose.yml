@@ -49,6 +49,19 @@ services:
       timeout: 4s
       retries: 20
 
+  canary-judge:
+    <<: *go-service
+    build: { context: ../.., dockerfile: deploy/docker/go.Dockerfile, args: { CMD: services/canary-judge/cmd/canary-judge } }
+    image: tollgate/canary-judge:dev
+    environment:
+      TG_JUDGE_ADDR: 0.0.0.0:8084
+      TG_JUDGE_TOKEN: ${TG_JUDGE_TOKEN:?run make up, it creates .env}
+    healthcheck:
+      test: ["CMD", "/app", "healthcheck"]
+      interval: 3s
+      timeout: 4s
+      retries: 20
+
   policy-api:
     restart: unless-stopped
     read_only: true
@@ -60,7 +73,10 @@ services:
     depends_on:
       postgres: { condition: service_healthy }
       compiler: { condition: service_healthy }
+      canary-judge: { condition: service_healthy }
     environment:
+      TG_JUDGE_URL: http://canary-judge:8084
+      TG_JUDGE_TOKEN: ${TG_JUDGE_TOKEN:?run make up, it creates .env}
       TG_DATABASE_URL: Host=postgres;Port=5432;Database=${POSTGRES_DB:-tollgate};Username=tollgate_app;Password=${TG_APP_PASSWORD}
       TG_ADMIN_TOKEN: ${TG_ADMIN_TOKEN:?run make up, it creates .env}
       TG_COMPILER_URL: http://compiler:8081

@@ -7,6 +7,7 @@
 //	tg keys create -project P -env E -name NAME
 //	tg keys list -project P -env E
 //	tg keys revoke <id>
+//	tg rollout start|list|status|pause|resume|rollback|promote
 //	tg tail -project P -env E [-agent A] [-tool T] [-outcome O] [-mode M] [-n 20] [-once]
 package tg
 
@@ -139,6 +140,8 @@ const help = `tg controls Tollgate.
   tg keys create -project P -env E -name NAME    make an SDK key (shown once)
   tg keys list -project P -env E
   tg keys revoke ID
+  tg rollout start -rule K -version N -env E [-steps shadow,1,5,100]   roll a version out in steps
+  tg rollout list -env E | status|pause|resume|rollback|promote ID
   tg tail -project P -env E          show decisions as they happen (-once to show and exit)
   tg version
 `
@@ -183,6 +186,8 @@ func run(args []string, e Env) error {
 			return cmdKeyRevoke(args[2:], e)
 		}
 		return usageError("unknown keys command " + args[1])
+	case "rollout":
+		return cmdRollout(args[1:], e)
 	case "tail":
 		return cmdTail(args[1:], e)
 	}
