@@ -57,3 +57,31 @@ func TestEveryPermissionRuleIsLoggedUnderItsOwnName(t *testing.T) {
 		t.Fatalf("a denial is recorded for every rule that took part: %+v", r)
 	}
 }
+
+// A new version that stops covering a tool must show up while it is watched, or enforcing it would be a surprise.
+func TestAWatchedVersionThatStopsCoveringAToolIsStillCompared(t *testing.T) {
+	narrowed := permitFor("support-agents")
+	narrowed.AppliesTo = applies2("db.other", "")
+
+	// The only permission rule: today it denies this caller, and afterwards nothing checks the tool.
+	c := call("db.query", nil)
+	c.Groups = []string{"nobody"}
+	r := New(nil).Evaluate(bundle(change("b-support", permitFor("support-agents"), narrowed)), c)
+	if got := decisionsBy(r, "shadow")["b-support"]; r.Outcome != Deny || got.Outcome != Allow || got.Version != 2 {
+		t.Fatalf("%+v", r)
+	}
+
+	// With another permission rule left on the tool, that rule alone decides afterwards: support loses access.
+	r = New(nil).Evaluate(bundle(enforce("a-ops", permitFor("ops")), change("b-support", permitFor("support-agents"), narrowed)), call("db.query", nil))
+	if got := decisionsBy(r, "shadow")["b-support"]; r.Outcome != Allow || got.Outcome != Deny || got.Reason != ReasonPermissionDenied {
+		t.Fatalf("%+v", r)
+	}
+
+	// A content rule that no longer covers the tool finds nothing there.
+	wide := content("block", "email.send", "", "email_address")
+	gone := content("block", "other.tool", "", "email_address")
+	r = New(nil).Evaluate(bundle(change("pii", wide, gone)), call("email.send", map[string]any{"body": "a@example.com"}))
+	if got := decisionsBy(r, "shadow")["pii"]; r.Outcome != Deny || got.Outcome != Allow {
+		t.Fatalf("%+v", r)
+	}
+}

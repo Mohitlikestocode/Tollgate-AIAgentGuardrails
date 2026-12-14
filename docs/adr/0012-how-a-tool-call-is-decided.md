@@ -52,10 +52,12 @@ harmless edit to one of two rules on a tool looked as if it would block calls, a
 So with two permission rules on a tool, one call writes two rows. A budget or content rule added a row per rule already.
 The incident detector and the console overview count calls, not rows.
 
-Two limits follow. A denial by the set is recorded against every rule in it, also one that only holds permits, so the
-per rule figures can overstate what a rule did. And a watched version is compared only on calls it applies to: if it stops
-covering a tool, those calls show no difference while watched, and enforcing it can still change them. Read a change to
-`appliesTo` by eye.
+A watched version that stops applying to a call (a narrower `appliesTo`) still writes a row, with what would happen
+without it, so the difference shows before it is enforced.
+
+One limit follows. A denial by the set is recorded against every rule in it, also one that only holds permits, so the
+per rule figures can overstate what a rule did. A watched version that starts covering new calls is compared from its own side,
+with no old row to pair, so those calls are missing from `tg rollout impact`.
 
 ## Trade-offs
 

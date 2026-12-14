@@ -168,7 +168,7 @@ func (e *Evaluator) Evaluate(b *compiler.Bundle, c Call) Result {
 		return res
 	}
 
-	var enforced, shadowed []job
+	var enforced, shadowed, uncovered []job
 	for _, it := range b.Items {
 		enf, sh := it.Resolve(c.AgentID)
 		if enf != nil && applies(enf.Spec, c) {
@@ -176,6 +176,8 @@ func (e *Evaluator) Evaluate(b *compiler.Bundle, c Call) Result {
 		}
 		if sh != nil && applies(sh.Spec, c) {
 			shadowed = append(shadowed, job{it.Key, sh, "shadow"})
+		} else if sh != nil && enf != nil && applies(enf.Spec, c) {
+			uncovered = append(uncovered, job{it.Key, sh, "shadow"}) // the watched version no longer covers this call
 		}
 	}
 	rank := func(js []job) {
@@ -198,6 +200,9 @@ func (e *Evaluator) Evaluate(b *compiler.Bundle, c Call) Result {
 		shadowRes.Decisions = append(shadowRes.Decisions, e.watchPermission(j, enforced, c))
 	}
 	e.run(&shadowRes, others, c, false)
+	for _, j := range uncovered {
+		shadowRes.Decisions = append(shadowRes.Decisions, e.watchUncovered(j, enforced, c))
+	}
 	res.Decisions = append(res.Decisions, shadowRes.Decisions...)
 	return res
 }
@@ -215,6 +220,28 @@ func (e *Evaluator) watchPermission(watched job, enforced []job, c Call) Decisio
 	sort.SliceStable(set, func(i, k int) bool { return set[i].rule < set[k].rule })
 	d := e.checkPermissions(set, c)
 	d.Rule, d.Version, d.Mode = watched.rule, watched.ref.Version, watched.mode
+	return d
+}
+
+// watchUncovered answers for a watched version that does not apply to a call the enforced version checks. That rule
+// would no longer block it. For a permission rule, the other permission rules of the tool would then decide alone, and
+// with none left the call is not checked for permission at all.
+func (e *Evaluator) watchUncovered(watched job, enforced []job, c Call) Decision {
+	d := Decision{Rule: watched.rule, Version: watched.ref.Version, Mode: watched.mode, Outcome: Allow}
+	var rest []job
+	wasPermission := false
+	for _, j := range enforced {
+		switch {
+		case j.rule == watched.rule:
+			wasPermission = j.ref.Spec.Type == compiler.TypeToolPermission
+		case j.ref.Spec.Type == compiler.TypeToolPermission:
+			rest = append(rest, j)
+		}
+	}
+	if wasPermission && len(rest) > 0 {
+		all := e.checkPermissions(rest, c)
+		d.Outcome, d.Reason, d.LatencyUS = all.Outcome, all.Reason, all.LatencyUS
+	}
 	return d
 }
 
