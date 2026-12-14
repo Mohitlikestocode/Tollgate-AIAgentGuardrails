@@ -39,7 +39,7 @@ demo-rollback: ## Show a mistaken rule change being caught and undone (needs mak
 	@sh scripts/demo-rollback.sh
 
 down: ## Stop and remove everything, including data
-	$(COMPOSE) down -v --remove-orphans
+	$(COMPOSE) --profile gateway --profile tools down -v --remove-orphans
 
 test: test-dotnet test-go test-python test-web ## Unit, conformance and component tests (run make up first; the .NET tests create the schema the relay tests use)
 	@echo 'All tests passed.'

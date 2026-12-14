@@ -175,7 +175,12 @@ func run() error {
 			return errors.New("the strict rule was rolled out in full, which should not happen")
 		}
 	}
-	fmt.Println("   The controller rolled the change back.")
+	fmt.Println("   The controller rolled the change back, and wrote down why:")
+	why, err := d.whyFailed(r.ID)
+	if err != nil {
+		return err
+	}
+	fmt.Printf("   %q\n", why)
 
 	say("5. What the change would have broken:")
 	out, err := d.tg("rollout", "impact", r.ID)
@@ -277,6 +282,25 @@ func (d *demo) find(match func(rollout) bool) (rollout, error) {
 		}
 	}
 	return rollout{}, errors.New("the rollout is not in the list")
+}
+
+// whyFailed is what the controller recorded when a check failed.
+func (d *demo) whyFailed(id string) (string, error) {
+	var l struct {
+		Items []struct {
+			Kind    string `json:"kind"`
+			Message string `json:"message"`
+		} `json:"items"`
+	}
+	if err := d.get(d.api+"/v1/rollouts/"+id+"/events", true, &l); err != nil {
+		return "", err
+	}
+	for _, e := range l.Items {
+		if e.Kind == "gate_failed" {
+			return e.Message, nil
+		}
+	}
+	return "", errors.New("the rollout was rolled back, but no failed check is recorded: was it rolled back by hand?")
 }
 
 // stopOldRollouts rolls back a rollout of the demo rule left over from an interrupted run.

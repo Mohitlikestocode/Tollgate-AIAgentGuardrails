@@ -96,7 +96,9 @@ public class ControllerTests(DbFixture fx) : IClassFixture<DbFixture>
         await Controller(judge).TickAsync(t, default);
 
         var events = await fx.Engine.EventsAsync(t, r.Id);
-        Assert.Contains(events, e => e.Kind == "gate_failed" && e.Message.Contains("decided 1 of 1 calls differently (1 newly blocked)"));
+        var failed = Assert.Single(events, e => e.Kind == "gate_failed");
+        Assert.Contains("would have been blocked", failed.Message);
+        Assert.Contains("decided 1 of 1 calls differently (1 newly blocked)", failed.Message);
     }
 
     [NeedsDbFact]

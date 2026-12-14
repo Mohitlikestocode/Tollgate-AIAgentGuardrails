@@ -1,5 +1,7 @@
 # Tollgate
 
+**See exactly which agent calls a rule change would break, then roll it out with automatic undo.**
+
 Safe rollouts for AI agent guardrails. A rule change is watched first, then enforced on purpose, and every decision is
 written down. Tollgate sits between your agents and their tools (it speaks MCP), so one URL change guards an agent
 with no code change.
@@ -16,6 +18,8 @@ Numbers appear only when they come from a file in [`bench/results/`](bench/resul
 - Bundles are signed. The relay pushes the newest one to every gateway and SDK, which verify it before use and keep working
   from a disk copy if the relay goes away.
 - Every check is written to a decision log that holds no call content. `tg tail` shows it live.
+- While a new version is watched, `tg rollout impact` and the console list which calls it would decide differently. An automatic rollback records the totals.
+- The judge was measured on made-up traffic, including where it cannot decide. See [docs/judge.md](docs/judge.md).
 - A rule version can be rolled out in steps (`tg rollout start`). Agents are split into 10,000 fixed buckets, so 1% is
   the same agents each time. A separate statistical judge compares the new version with the old one at each step. A step
   that passes moves on by itself. A step that fails is rolled back by itself. A test in `e2e/` starts the whole stack

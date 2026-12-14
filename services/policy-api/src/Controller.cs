@@ -168,8 +168,9 @@ try
         {
             case "fail":
                 var bad = response.Results.First(x => x.Status == "fail");
-                log.LogWarning("Rollout {Id} of {Key} failed a check at step {Step}: {Message}", r.Id, r.Key, r.CurrentStep, Describe(bad));
-                await engine.AutoFailAsync(tenant, r.Id, r.Generation, Describe(bad) + await WhatItWouldChangeAsync(tenant, r, ct), new { look, result = bad, canary = candidate.Samples, baseline = baseline.Samples }, ct);
+                var why = Describe(bad, watched: r.CurrentStep == "shadow");
+                log.LogWarning("Rollout {Id} of {Key} failed a check at step {Step}: {Message}", r.Id, r.Key, r.CurrentStep, why);
+                await engine.AutoFailAsync(tenant, r.Id, r.Generation, why + await WhatItWouldChangeAsync(tenant, r, ct), new { look, result = bad, canary = candidate.Samples, baseline = baseline.Samples }, ct);
                 break;
             case "waiting":
                 await PauseIfStalledAsync(tenant, r, now, ct);
@@ -209,13 +210,13 @@ try
 
     private static IReadOnlyList<JudgeAgent>? Agents(GroupStats g) => g.Agents is { Count: > 0 } a ? a.Select(x => new JudgeAgent(x.Samples, x.Blocked)).ToList() : null;
 
-    /// <summary>A plain-language account of a failed gate, with the numbers.</summary>
-    public static string Describe(JudgeResult g)
+    /// <summary>A plain-language account of a failed gate, with the numbers. In a watched step nothing was really blocked.</summary>
+    public static string Describe(JudgeResult g, bool watched = false)
     {
         var dir = g.Direction == "max" ? "over" : "under";
         return g.Metric switch
         {
-            "block_rate_delta" => $"{Points(g.Value)} more calls were blocked than before, {dir} the limit of {Points(g.Limit)} ({g.CanarySamples} calls on the new version, {g.BaselineSamples} on the old).",
+            "block_rate_delta" => $"{Points(g.Value)} more calls {(watched ? "would have been" : "were")} blocked than before, {dir} the limit of {Points(g.Limit)} ({g.CanarySamples} calls on the new version, {g.BaselineSamples} on the old).",
             "p99_latency_ms_delta" => $"The slowest 1 percent of checks became {g.Value:0.##} ms slower, {dir} the limit of {g.Limit:0.##} ms ({g.CanarySamples} checks on the new version).",
             _ => $"{g.Metric} is {g.Value:0.####}, {dir} the limit of {g.Limit:0.####}.",
         };

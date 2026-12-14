@@ -24,6 +24,26 @@ the two scripts run the tools in containers.
 
 You can run it again. It leaves the limit at 5000.
 
+## Sample output
+
+From one run on a laptop. The agents' names and amounts are made up by the demo.
+
+```
+3. 12 agents go on making ordinary refunds (96 calls).
+   Calls actually blocked: 0
+
+4. Nobody touches anything. The controller checks the watched decisions.
+   The controller rolled the change back, and wrote down why:
+   "At step shadow: 62.5 percentage points more calls would have been blocked than before, over the limit of 5
+   percentage points (96 calls on the new version, 96 on the old). While it was only watched, it decided 60 of 96
+   calls differently (60 newly blocked)."
+
+5. What the change would have broken:
+96 calls checked by both versions, 60 decided differently: 60 newly blocked, 0 newly allowed, 0 other.
+       8  support-bot-11  crm.refund  allowed -> blocked
+       ...
+```
+
 ## Saying which calls a change affects
 
 ```

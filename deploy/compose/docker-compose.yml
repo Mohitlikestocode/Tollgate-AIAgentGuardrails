@@ -166,7 +166,10 @@ services:
       relay: { condition: service_healthy }
       toolbox: { condition: service_healthy }
       classifier: { condition: service_healthy }
-    env_file: [./gateway/gateway.env]
+    # Written by `make demo`. Not required, so that stopping everything also works before the demo was ever run.
+    env_file:
+      - path: ./gateway/gateway.env
+        required: false
     environment:
       TG_CLASSIFIER_URL: http://classifier:8090
       TG_CLASSIFIER_TOKEN: ${TG_CLASSIFIER_TOKEN:?run make up, it creates .env}
