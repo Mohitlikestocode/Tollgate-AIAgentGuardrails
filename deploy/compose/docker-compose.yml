@@ -183,6 +183,32 @@ services:
       timeout: 4s
       retries: 20
 
+  # Two command line tools, run with `docker compose run`, so the demo needs no Go on your machine.
+  tg:
+    <<: *go-service
+    restart: "no"
+    profiles: ["tools"]
+    build: { context: ../.., dockerfile: deploy/docker/go.Dockerfile, args: { CMD: cli/cmd/tg } }
+    image: tollgate/tg:dev
+    environment:
+      TG_URL: http://policy-api:8080
+      TG_TOKEN: ${TG_ADMIN_TOKEN:?run make up, it creates .env}
+    volumes:
+      - ../../examples/policies:/policies:ro
+
+  rollback-demo:
+    <<: *go-service
+    restart: "no"
+    profiles: ["tools"]
+    build: { context: ../.., dockerfile: deploy/docker/go.Dockerfile, args: { CMD: examples/rollback-demo } }
+    image: tollgate/rollback-demo:dev
+    tmpfs: ["/tmp"]
+    environment:
+      TG_URL: http://policy-api:8080
+      GATEWAY_URL: http://gateway:8083
+      TG_TOKEN: ${TG_ADMIN_TOKEN:?run make up, it creates .env}
+      TG_AGENT_SECRET: ${TG_AGENT_SECRET:?run make up, it creates .env}
+
 volumes:
   pgdata:
   signing:

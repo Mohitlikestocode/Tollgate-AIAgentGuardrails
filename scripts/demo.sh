@@ -3,7 +3,7 @@
 #   1. applies the example rules and publishes them to prod, watched only (observe mode)
 #   2. makes an SDK key and writes the gateway's config
 #   3. starts the gateway
-# Needs Go (to run the tg CLI) and Docker.
+# Needs Docker. It runs the tg CLI with Go if you have it, and in a container if you do not.
 set -eu
 
 [ -f .env ] || { echo "Run make up first."; exit 1; }
@@ -11,10 +11,16 @@ set -eu
 API="http://127.0.0.1:${POLICY_API_PORT:-8080}"
 GW_DIR=deploy/compose/gateway
 export TG_URL="$API" TG_TOKEN="$TG_ADMIN_TOKEN"
-tg() { go run ./cli/cmd/tg "$@"; }
+if command -v go >/dev/null 2>&1; then
+  tg() { go run ./cli/cmd/tg "$@"; }
+  POLICIES=examples/policies
+else
+  tg() { docker compose --env-file .env -f deploy/compose/docker-compose.yml run --rm --build -T --no-deps tg "$@"; }
+  POLICIES=/policies
+fi
 
 echo "1/4  Applying the example rules..."
-tg policy apply examples/policies
+tg policy apply "$POLICIES"
 echo "2/4  Publishing to support/prod. Every rule starts watched only, so nothing is blocked yet."
 tg publish -project support -env prod
 

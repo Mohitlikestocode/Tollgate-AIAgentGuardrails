@@ -51,9 +51,11 @@ jobs:
         run: make lint
       - name: Test
         run: make test
-      - name: Lite mode starts
+      - name: Lite mode starts and the rollback demo works
         run: |
           make up
+          make demo
+          make demo-rollback
           make down
       - name: Compose logs on failure
         if: failure()

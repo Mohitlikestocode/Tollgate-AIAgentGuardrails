@@ -36,7 +36,7 @@ demo: ## Set up the demo: apply the example rules, publish them, make an SDK key
 	@sh scripts/demo.sh
 
 demo-rollback: ## Show a mistaken rule change being caught and undone (needs make up and make demo)
-	go run ./examples/rollback-demo
+	@sh scripts/demo-rollback.sh
 
 down: ## Stop and remove everything, including data
 	$(COMPOSE) down -v --remove-orphans

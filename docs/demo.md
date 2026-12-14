@@ -9,7 +9,8 @@ make demo            # example rules, an SDK key, the gateway
 make demo-rollback   # the story below
 ```
 
-Without `make`, the last step is `go run ./examples/rollback-demo` from the repository root.
+Without `make`, the last step is `sh scripts/demo-rollback.sh` from the repository root. Go is not required: without it
+the two scripts run the tools in containers.
 
 ## What happens
 

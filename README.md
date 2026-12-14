@@ -35,7 +35,8 @@ See [`SPEC.md`](SPEC.md) for the plan.
 
 ## Try it
 
-You need Docker, Go (to run the `tg` command), and `make`. On Windows use Git Bash or WSL.
+You need Docker and `make`. On Windows use Git Bash or WSL. With Go installed, the demo scripts use it; without it they
+run the tools in containers. The commands in the longer tour below use Go.
 
 The shortest version, a mistaken rule change that is caught and undone before it blocks anyone:
 
