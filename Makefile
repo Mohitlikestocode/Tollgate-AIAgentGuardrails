@@ -13,7 +13,7 @@ PY ?= python
 # They fail, not skip, when the database is down, so a green make test means they ran.
 export TG_TEST_DATABASE ?= Host=127.0.0.1;Port=5433;Database=tollgate_test;Username=tg_test;Password=tg_test_pw
 
-.PHONY: up-scale demo e2e-lite help doctor up down test lint e2e bench test-go test-dotnet test-python test-web lint-go lint-dotnet lint-python lint-proto lint-web
+.PHONY: up-scale demo demo-rollback e2e-lite help doctor up down test lint e2e bench test-go test-dotnet test-python test-web lint-go lint-dotnet lint-python lint-proto lint-web
 
 help: ## Show targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | sed 's/:.*## /\t/' | column -t -s "$$(printf '\t')"
@@ -34,6 +34,9 @@ up-scale: ## Start Scale mode on one machine: Lite plus Redpanda, ClickHouse, Va
 
 demo: ## Set up the demo: apply the example rules, publish them, make an SDK key, start the gateway (needs make up)
 	@sh scripts/demo.sh
+
+demo-rollback: ## Show a mistaken rule change being caught and undone (needs make up and make demo)
+	go run ./examples/rollback-demo
 
 down: ## Stop and remove everything, including data
 	$(COMPOSE) down -v --remove-orphans

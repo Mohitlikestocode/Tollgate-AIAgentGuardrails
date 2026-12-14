@@ -29,13 +29,26 @@ Numbers appear only when they come from a file in [`bench/results/`](bench/resul
 
 The hosted demo, login with roles (Lite mode uses one admin token), the checks that need data Tollgate does not collect yet
 (task success, wrongly blocked calls, errors: a gate on those stays "waiting" and never passes), replaying a rule on past
-calls before a rollout, detection of slow-call incidents, any test on real attack data or real incidents, a real cluster
+calls before a rollout (the list of changed calls comes from live traffic in the watched step, not from the past), detection of slow-call incidents, any test on real attack data or real incidents, a real cluster
 install of the Helm chart, the Python SDK, tool call checks in the C# SDK (it reads flags only), and anything hosted.
 See [`SPEC.md`](SPEC.md) for the plan.
 
 ## Try it
 
 You need Docker, Go (to run the `tg` command), and `make`. On Windows use Git Bash or WSL.
+
+The shortest version, a mistaken rule change that is caught and undone before it blocks anyone:
+
+```
+make up
+make demo
+make demo-rollback
+```
+
+It tightens a refund limit from 5000 to 50, lets scripted agents keep working while the new rule is only watched,
+waits for the controller to roll the change back, and lists the calls it would have broken. See [docs/demo.md](docs/demo.md).
+
+The longer tour:
 
 ```
 make up      # Postgres, compiler, policy-api, relay and a fake company tool server. First run builds the images.
