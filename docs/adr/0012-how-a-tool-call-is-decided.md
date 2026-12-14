@@ -44,6 +44,14 @@ One package, `services/evaluator`, decides a call, and the gateway and the Go SD
   look-alike numbers are not redacted.
 - **Identity:** the agent's groups come from its signed identity. Tool groups come from the gateway's config.
 
+Each rule in that set gets its own row in the decision log, with the set's one answer, under its own name and version.
+A watched version of a permission rule is judged together with the enforced permission rules of the other keys, as it
+would be once enforced. Before December 2026 it was judged alone and the set was logged under a joined name, so a
+harmless edit to one of two rules on a tool looked as if it would block calls, and was rolled back.
+
+So with two permission rules on a tool, one call writes two rows, and a count of decision rows is not a count of calls.
+A budget or content rule added a row per rule already.
+
 ## Trade-offs
 
 - Merging permission rules makes a decision depend on which rules are present, which is what Cedar's own

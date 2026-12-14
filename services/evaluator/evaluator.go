@@ -189,9 +189,33 @@ func (e *Evaluator) Evaluate(b *compiler.Bundle, c Call) Result {
 	e.run(&res, enforced, c, true)
 	// Shadow checks work on a copy, so they can never change the real outcome or arguments.
 	shadowRes := Result{Outcome: Allow, Args: deepCopyMap(res.Args), Result: res.Result}
-	e.run(&shadowRes, shadowed, c, false)
+	var others []job
+	for _, j := range shadowed {
+		if j.ref.Spec.Type != compiler.TypeToolPermission {
+			others = append(others, j)
+			continue
+		}
+		shadowRes.Decisions = append(shadowRes.Decisions, e.watchPermission(j, enforced, c))
+	}
+	e.run(&shadowRes, others, c, false)
 	res.Decisions = append(res.Decisions, shadowRes.Decisions...)
 	return res
+}
+
+// watchPermission answers what the watched version of one permission rule would change: it is judged together with the
+// enforced permission rules of the other keys, as it would be once enforced. Judged alone, a call that another rule
+// permits would look blocked.
+func (e *Evaluator) watchPermission(watched job, enforced []job, c Call) Decision {
+	set := []job{watched}
+	for _, j := range enforced {
+		if j.ref.Spec.Type == compiler.TypeToolPermission && j.rule != watched.rule {
+			set = append(set, j)
+		}
+	}
+	sort.SliceStable(set, func(i, k int) bool { return set[i].rule < set[k].rule })
+	d := e.checkPermissions(set, c)
+	d.Rule, d.Version, d.Mode = watched.rule, watched.ref.Version, watched.mode
+	return d
 }
 
 // run executes jobs in order. When live is true the results shape the outcome.
@@ -208,13 +232,20 @@ func (e *Evaluator) run(res *Result, jobs []job, c Call, live bool) {
 			for end < len(jobs) && jobs[end].ref.Spec.Type == compiler.TypeToolPermission {
 				end++
 			}
-			d = []Decision{e.checkPermissions(jobs[i:end], c)}
+			// One answer for the set, recorded once for each rule in it, so each rule's versions can be compared.
+			all := e.checkPermissions(jobs[i:end], c)
+			for _, p := range jobs[i:end] {
+				one := all
+				one.Rule, one.Version = p.rule, p.ref.Version
+				d = append(d, one)
+			}
 			next = end
 		default:
 			d = []Decision{e.checkOne(j, c, res)}
 			next = i + 1
 		}
 		i = next
+		denied := false
 		for _, dec := range d {
 			res.Decisions = append(res.Decisions, dec)
 			if !live || dec.Mode != "enforce" {
@@ -225,9 +256,10 @@ func (e *Evaluator) run(res *Result, jobs []job, c Call, live bool) {
 			} else if dec.Outcome == Redact && res.Outcome == Redact && res.Reason == "" {
 				res.Reason = dec.Reason
 			}
-			if dec.Outcome == Deny {
-				return // nothing after a denial can make it weaker
-			}
+			denied = denied || dec.Outcome == Deny
+		}
+		if denied {
+			return // nothing after a denial can make it weaker
 		}
 	}
 }
@@ -268,12 +300,4 @@ func (e *Evaluator) checkOne(j job, c Call, res *Result) Decision {
 	}
 	d.LatencyUS = time.Since(start).Microseconds()
 	return d
-}
-
-func joinKeys(jobs []job) string {
-	keys := make([]string, 0, len(jobs))
-	for _, j := range jobs {
-		keys = append(keys, j.rule)
-	}
-	return strings.Join(keys, ",")
 }

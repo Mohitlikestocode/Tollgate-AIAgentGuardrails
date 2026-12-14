@@ -40,7 +40,7 @@ func (cc *cedarCache) get(key, text string) (*cedar.PolicySet, error) {
 // the call is allowed if some permit matches and no forbid does (Cedar's default is deny).
 func (e *Evaluator) checkPermissions(jobs []job, c Call) Decision {
 	start := time.Now()
-	d := Decision{Rule: joinKeys(jobs), Version: jobs[0].ref.Version, Mode: jobs[0].mode, Outcome: Allow}
+	d := Decision{Rule: jobs[0].rule, Version: jobs[0].ref.Version, Mode: jobs[0].mode, Outcome: Allow}
 	closed := false
 	var texts, ids []string
 	for _, j := range jobs {

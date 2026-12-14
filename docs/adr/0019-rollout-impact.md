@@ -23,8 +23,6 @@ same trace id.
   its own to make the id unique per call. A reporter that does not do this cannot inflate the count, but its pairing is
   approximate.
 - The query reads all of the rollout's decisions each time.
-- Permission rules that apply to the same tool are enforced together and logged under a joined name such as `a,b`, while
-  a watched version is checked alone. They are not paired, because the two answers are not about the same question.
 - In scale mode the decision sink can write a batch twice after a crash, which would count those calls twice.
 
 ## What would change this decision

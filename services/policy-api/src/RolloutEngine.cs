@@ -540,8 +540,7 @@ public sealed class RolloutEngine(Db db, Publisher publisher)
     /// <summary>
     /// Totals behind DisagreementsAsync, which only lists the latest rows. Both versions check the same call only while the
     /// new one is watched: the shadow step, or while the rollout is paused. The counts are for this rule alone: another
-    /// rule may already block a call that this one newly denies. Permission rules that share a tool are enforced together
-    /// and logged under a joined name, so they are not paired (ADR 0019).
+    /// rule may already block a call that this one newly denies.
     /// </summary>
     public Task<ImpactSummary> ImpactAsync(Guid tenant, Rollout r, int groupLimit = 20, CancellationToken ct = default) =>
         db.InTenantAsync(tenant, async conn =>
