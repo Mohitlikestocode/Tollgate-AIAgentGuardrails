@@ -54,6 +54,8 @@ cat > "$GW_DIR/gateway.json" <<JSON
   }
 }
 JSON
+# The gateway runs as its own user and reads these two. Neither holds a secret; the key stays in gateway.env.
+chmod 644 "$GW_DIR/compiler-public.pem" "$GW_DIR/gateway.json"
 
 echo "4/4  Starting the gateway..."
 docker compose --env-file .env -f deploy/compose/docker-compose.yml --profile gateway up -d --wait gateway
@@ -61,6 +63,11 @@ docker compose --env-file .env -f deploy/compose/docker-compose.yml --profile ga
 cat <<DONE
 
 Ready. Agents use the gateway at http://127.0.0.1:${GATEWAY_PORT:-8083}/mcp/toolbox
+
+See a mistaken rule change caught and undone:
+  sh scripts/demo-rollback.sh
+
+The rest needs Go.
 
 Try the example agent (it watches first, nothing is blocked):
   go run ./examples/agent

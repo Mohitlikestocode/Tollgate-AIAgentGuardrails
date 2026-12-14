@@ -516,11 +516,11 @@ public sealed class RolloutEngine(Db db, Publisher publisher)
         {
             var sql = r.FromVersion is null
                 ? "SELECT n.id, n.time, n.agent_id, n.tool, n.phase, 'allow', n.outcome FROM decisions n " +
-                  "WHERE n.environment_id = @e AND n.rule = @rule AND n.version = @to AND n.time >= @since AND n.outcome <> 'allow' ORDER BY n.id DESC LIMIT @lim"
+                  "WHERE n.environment_id = @e AND n.rule = @rule AND n.version = @to AND n.time >= @since AND n.time <= COALESCE(@until, 'infinity'::timestamptz) AND n.outcome <> 'allow' ORDER BY n.id DESC LIMIT @lim"
                 : "SELECT n.id, n.time, n.agent_id, n.tool, n.phase, o.outcome, n.outcome FROM decisions n " +
                   "JOIN decisions o ON o.environment_id = n.environment_id AND o.trace_id = n.trace_id AND o.tool = n.tool AND o.phase = n.phase " +
                   "AND o.rule = n.rule AND o.version = @from AND o.mode = 'enforce' " +
-                  "WHERE n.environment_id = @e AND n.rule = @rule AND n.version = @to AND n.time >= @since AND n.outcome <> o.outcome AND n.trace_id <> '' " +
+                  "WHERE n.environment_id = @e AND n.rule = @rule AND n.version = @to AND n.time >= @since AND n.time <= COALESCE(@until, 'infinity'::timestamptz) AND n.outcome <> o.outcome AND n.trace_id <> '' " +
                   "ORDER BY n.id DESC LIMIT @lim";
             await using var cmd = new NpgsqlCommand(sql, conn);
             cmd.Parameters.AddWithValue("e", r.EnvironmentId);
@@ -528,6 +528,7 @@ public sealed class RolloutEngine(Db db, Publisher publisher)
             cmd.Parameters.AddWithValue("to", r.ToVersion);
             cmd.Parameters.Add(new NpgsqlParameter("from", NpgsqlDbType.Integer) { Value = (object?)r.FromVersion ?? DBNull.Value });
             cmd.Parameters.AddWithValue("since", r.StartedAt);
+            cmd.Parameters.Add(Until(r));
             cmd.Parameters.AddWithValue("lim", limit);
             var rows = new List<DisagreementRow>();
             await using var rd = await cmd.ExecuteReaderAsync(ct);
@@ -538,8 +539,9 @@ public sealed class RolloutEngine(Db db, Publisher publisher)
 
     /// <summary>
     /// Totals behind DisagreementsAsync, which only lists the latest rows. Both versions check the same call only while the
-    /// new one is watched (the shadow step), so later steps add nothing here. The counts are for this rule alone: another
-    /// rule may already block a call that this one newly denies.
+    /// new one is watched: the shadow step, or while the rollout is paused. The counts are for this rule alone: another
+    /// rule may already block a call that this one newly denies. Permission rules that share a tool are enforced together
+    /// and logged under a joined name, so they are not paired (ADR 0019).
     /// </summary>
     public Task<ImpactSummary> ImpactAsync(Guid tenant, Rollout r, int groupLimit = 20, CancellationToken ct = default) =>
         db.InTenantAsync(tenant, async conn =>
@@ -548,12 +550,12 @@ public sealed class RolloutEngine(Db db, Publisher publisher)
             // if some other reporter reuses one.
             var pairs = r.FromVersion is null
                 ? "SELECT n.agent_id, n.tool, n.phase, 'allow' AS old, n.outcome AS new FROM decisions n " +
-                  "WHERE n.environment_id = @e AND n.rule = @rule AND n.version = @to AND n.mode = 'shadow' AND n.time >= @since"
+                  "WHERE n.environment_id = @e AND n.rule = @rule AND n.version = @to AND n.mode = 'shadow' AND n.time >= @since AND n.time <= COALESCE(@until, 'infinity'::timestamptz)"
                 : "SELECT n.agent_id, n.tool, n.phase, o.outcome AS old, n.outcome AS new FROM decisions n " +
                   "CROSS JOIN LATERAL (SELECT outcome FROM decisions o WHERE o.environment_id = n.environment_id AND o.trace_id = n.trace_id " +
                   "AND o.agent_id = n.agent_id AND o.tool = n.tool AND o.phase = n.phase AND o.rule = n.rule AND o.version = @from " +
                   "AND o.mode = 'enforce' ORDER BY o.id DESC LIMIT 1) o " +
-                  "WHERE n.environment_id = @e AND n.rule = @rule AND n.version = @to AND n.mode = 'shadow' AND n.time >= @since AND n.trace_id <> ''";
+                  "WHERE n.environment_id = @e AND n.rule = @rule AND n.version = @to AND n.mode = 'shadow' AND n.time >= @since AND n.time <= COALESCE(@until, 'infinity'::timestamptz) AND n.trace_id <> ''";
             void Bind(NpgsqlCommand c)
             {
                 c.Parameters.AddWithValue("e", r.EnvironmentId);
@@ -561,6 +563,7 @@ public sealed class RolloutEngine(Db db, Publisher publisher)
                 c.Parameters.AddWithValue("to", r.ToVersion);
                 c.Parameters.Add(new NpgsqlParameter("from", NpgsqlDbType.Integer) { Value = (object?)r.FromVersion ?? DBNull.Value });
                 c.Parameters.AddWithValue("since", r.StartedAt);
+                c.Parameters.Add(Until(r));
             }
 
             int compared, changed, blocked, allowed;
@@ -587,6 +590,10 @@ public sealed class RolloutEngine(Db db, Publisher publisher)
             }
             return new ImpactSummary(compared, changed, blocked, allowed, changed - blocked - allowed, groups);
         }, ct);
+
+    // A finished rollout's comparison stops when it finished. After a rollback the refused version is still watched, and
+    // its later calls are not part of this rollout.
+    private static NpgsqlParameter Until(Rollout r) => new("until", NpgsqlDbType.TimestampTz) { Value = (object?)r.FinishedAt ?? DBNull.Value };
 
     // ---------------------------------------------------------------- records
 

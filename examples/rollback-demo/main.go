@@ -1,6 +1,6 @@
 // Command rollback-demo shows the whole point of Tollgate in one run, against a stack started with `make up` and `make demo`:
 // a refund limit is tightened by mistake, the new version is only watched, the calls it would have broken are listed, and
-// the change is rolled back by itself. No agent is ever blocked. The agents are scripted, there is no model.
+// the change is rolled back by itself. No agent is ever blocked. It ends by adding the old limit again as the newest version. The agents are scripted, there is no model.
 //
 // It changes the rule "refund-limit" in support/prod and leaves the old limit (5000) in force. Run it again any time.
 //
@@ -125,6 +125,12 @@ func run() error {
 	if err := d.apply(policy(badLimit, "demo mistake "+started.Format(time.RFC3339Nano))); err != nil {
 		return err
 	}
+	// Leave the old limit as the newest version, however the demo ends: `tg publish -enforce` takes the newest one.
+	defer func() {
+		if err := d.apply(policy(oldLimit, "demo restored "+started.Format(time.RFC3339Nano))); err != nil {
+			fmt.Fprintf(os.Stderr, "could not restore the limit of %d as the newest version of %s: %v\n", oldLimit, rule, err)
+		}
+	}()
 	version, err := d.latestVersion()
 	if err != nil {
 		return err
@@ -135,7 +141,9 @@ func run() error {
 	}); err != nil {
 		return err
 	}
-	r, err := d.find(func(r rollout) bool { return r.PolicyKey == rule && r.Status != "rolled_back" && r.Status != "completed" })
+	r, err := d.find(func(r rollout) bool {
+		return r.PolicyKey == rule && r.Status != "rolled_back" && r.Status != "completed"
+	})
 	if err != nil {
 		return err
 	}

@@ -381,6 +381,23 @@ public class RolloutTests(DbFixture fx) : IClassFixture<DbFixture>
     }
 
     [NeedsDbFact]
+    public async Task ImpactStopsCountingWhenTheRolloutIsRolledBack()
+    {
+        var (t, key) = await Setup();
+        var r = await fx.Engine!.StartAsync(t, key, 2, null, "prod", "alice");
+        await Decide(t, r, 1, "enforce", "allow", 10, "during");
+        await Decide(t, r, 2, "shadow", "deny", 10, "during");
+        var done = await fx.Engine.RollbackAsync(t, r.Id, "alice");
+        var later = DateTimeOffset.UtcNow.AddMinutes(10); // the refused version is still watched after a rollback
+        await Decide(t, done, 1, "enforce", "allow", 10, "after", at: later);
+        await Decide(t, done, 2, "shadow", "deny", 10, "after", at: later);
+
+        var s = await fx.Engine.ImpactAsync(t, done);
+        Assert.Equal((1, 1), (s.Compared, s.NewlyBlocked));
+        Assert.Single(await fx.Engine.DisagreementsAsync(t, done));
+    }
+
+    [NeedsDbFact]
     public async Task ImpactDoesNotDoubleCountAReusedTraceId()
     {
         var (t, key) = await Setup();

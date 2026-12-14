@@ -207,7 +207,7 @@ func cmdRolloutImpact(args []string, e Env) error {
 		return err
 	}
 	if out.Compared == 0 {
-		fmt.Fprintln(e.Stdout, "No calls have been checked by both versions yet. This needs a shadow step that agents have used.")
+		fmt.Fprintln(e.Stdout, "No calls have been checked by both versions yet. This needs a shadow step that agents have used. Permission rules that share a tool with another permission rule cannot be compared yet.")
 		return nil
 	}
 	fmt.Fprintf(e.Stdout, "%d calls checked by both versions, %d decided differently: %d newly blocked, %d newly allowed, %d other.\n",

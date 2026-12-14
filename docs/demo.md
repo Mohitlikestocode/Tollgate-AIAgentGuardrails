@@ -31,13 +31,13 @@ tg rollout impact <id>
 ```
 
 The console shows the same totals on a rollout, on the Disagreements tab. It counts calls that **both** versions checked,
-so it needs a shadow step. In the later percent steps each agent gets one version or the other, and there is nothing to
-pair. The counts are for the one rule being changed: another rule may already block a call that this one newly denies.
+which happens while the new one is only watched: in the shadow step, or while the rollout is paused. In the percent
+steps each agent gets one version or the other, and there is nothing to pair. Counting stops when the rollout finishes. The counts are for the one rule being changed: another rule may already block a call that this one newly denies.
 
 ## Limits
 
-- It leaves `refund-limit` enforced at 5000. The longer tour in the README starts with every rule watched only, so do the
-  tour first, or expect its 9000 refund to be blocked already.
+- It leaves `refund-limit` enforced at 5000, and adds 5000 again as the newest version. The longer tour in the README
+  starts with every rule watched only, so do the tour first, or expect its 9000 refund to be blocked already.
 - It rolls back any rollout of `refund-limit` that is still running. Use it on a demo stack only.
 - The agents and their amounts are made up, chosen so the mistake is obvious. This shows that the parts work together.
   It says nothing about how fast a subtle mistake would be found.
