@@ -1,0 +1,214 @@
+{
+  "how": "TG_WRITE_BENCH=1 go test ./services/canary-judge -run WriteCalibration",
+  "results": [
+    {
+      "addedBlockRate": 0,
+      "clusteredAgents": false,
+      "method": "naive",
+      "trials": 2000,
+      "rolledBack": 0,
+      "passed": 1,
+      "undecided": 0,
+      "medianCallsToRollBack": 0
+    },
+    {
+      "addedBlockRate": 0,
+      "clusteredAgents": false,
+      "method": "judge",
+      "trials": 2000,
+      "rolledBack": 0,
+      "passed": 1,
+      "undecided": 0,
+      "medianCallsToRollBack": 0
+    },
+    {
+      "addedBlockRate": 0.02,
+      "clusteredAgents": false,
+      "method": "naive",
+      "trials": 2000,
+      "rolledBack": 0.1505,
+      "passed": 0.151,
+      "undecided": 0.6985,
+      "medianCallsToRollBack": 1750
+    },
+    {
+      "addedBlockRate": 0.02,
+      "clusteredAgents": false,
+      "method": "judge",
+      "trials": 2000,
+      "rolledBack": 0.011,
+      "passed": 0.0035,
+      "undecided": 0.9855,
+      "medianCallsToRollBack": 250
+    },
+    {
+      "addedBlockRate": 0.05,
+      "clusteredAgents": false,
+      "method": "naive",
+      "trials": 2000,
+      "rolledBack": 1,
+      "passed": 0,
+      "undecided": 0,
+      "medianCallsToRollBack": 500
+    },
+    {
+      "addedBlockRate": 0.05,
+      "clusteredAgents": false,
+      "method": "judge",
+      "trials": 2000,
+      "rolledBack": 1,
+      "passed": 0,
+      "undecided": 0,
+      "medianCallsToRollBack": 750
+    },
+    {
+      "addedBlockRate": 0.1,
+      "clusteredAgents": false,
+      "method": "naive",
+      "trials": 2000,
+      "rolledBack": 1,
+      "passed": 0,
+      "undecided": 0,
+      "medianCallsToRollBack": 250
+    },
+    {
+      "addedBlockRate": 0.1,
+      "clusteredAgents": false,
+      "method": "judge",
+      "trials": 2000,
+      "rolledBack": 1,
+      "passed": 0,
+      "undecided": 0,
+      "medianCallsToRollBack": 250
+    },
+    {
+      "addedBlockRate": 0,
+      "clusteredAgents": true,
+      "method": "naive",
+      "trials": 2000,
+      "rolledBack": 0.006,
+      "passed": 0.9765,
+      "undecided": 0.0175,
+      "medianCallsToRollBack": 4250
+    },
+    {
+      "addedBlockRate": 0,
+      "clusteredAgents": true,
+      "method": "judge-ignoring-agents",
+      "trials": 2000,
+      "rolledBack": 0.002,
+      "passed": 0.928,
+      "undecided": 0.07,
+      "medianCallsToRollBack": 8750
+    },
+    {
+      "addedBlockRate": 0,
+      "clusteredAgents": true,
+      "method": "judge",
+      "trials": 2000,
+      "rolledBack": 0,
+      "passed": 0.303,
+      "undecided": 0.697,
+      "medianCallsToRollBack": 0
+    },
+    {
+      "addedBlockRate": 0.02,
+      "clusteredAgents": true,
+      "method": "naive",
+      "trials": 2000,
+      "rolledBack": 0.3905,
+      "passed": 0.4435,
+      "undecided": 0.166,
+      "medianCallsToRollBack": 1250
+    },
+    {
+      "addedBlockRate": 0.02,
+      "clusteredAgents": true,
+      "method": "judge-ignoring-agents",
+      "trials": 2000,
+      "rolledBack": 0.2345,
+      "passed": 0.271,
+      "undecided": 0.4945,
+      "medianCallsToRollBack": 2000
+    },
+    {
+      "addedBlockRate": 0.02,
+      "clusteredAgents": true,
+      "method": "judge",
+      "trials": 2000,
+      "rolledBack": 0.0045,
+      "passed": 0.0215,
+      "undecided": 0.974,
+      "medianCallsToRollBack": 250
+    },
+    {
+      "addedBlockRate": 0.05,
+      "clusteredAgents": true,
+      "method": "naive",
+      "trials": 2000,
+      "rolledBack": 0.889,
+      "passed": 0.0575,
+      "undecided": 0.0535,
+      "medianCallsToRollBack": 500
+    },
+    {
+      "addedBlockRate": 0.05,
+      "clusteredAgents": true,
+      "method": "judge-ignoring-agents",
+      "trials": 2000,
+      "rolledBack": 0.82,
+      "passed": 0.035,
+      "undecided": 0.145,
+      "medianCallsToRollBack": 500
+    },
+    {
+      "addedBlockRate": 0.05,
+      "clusteredAgents": true,
+      "method": "judge",
+      "trials": 2000,
+      "rolledBack": 0.0565,
+      "passed": 0.002,
+      "undecided": 0.9415,
+      "medianCallsToRollBack": 250
+    },
+    {
+      "addedBlockRate": 0.1,
+      "clusteredAgents": true,
+      "method": "naive",
+      "trials": 2000,
+      "rolledBack": 0.97,
+      "passed": 0.0165,
+      "undecided": 0.0135,
+      "medianCallsToRollBack": 250
+    },
+    {
+      "addedBlockRate": 0.1,
+      "clusteredAgents": true,
+      "method": "judge-ignoring-agents",
+      "trials": 2000,
+      "rolledBack": 0.956,
+      "passed": 0.006,
+      "undecided": 0.038,
+      "medianCallsToRollBack": 250
+    },
+    {
+      "addedBlockRate": 0.1,
+      "clusteredAgents": true,
+      "method": "judge",
+      "trials": 2000,
+      "rolledBack": 0.19,
+      "passed": 0.001,
+      "undecided": 0.809,
+      "medianCallsToRollBack": 250
+    }
+  ],
+  "setup": {
+    "agentsPerSide": 100,
+    "gateMaxAddedBlockRate": 0.02,
+    "maxLooks": 40,
+    "minSamples": 500,
+    "newCallsPerSidePerLook": 250,
+    "oldBlockRate": 0.02
+  },
+  "what": "simulated block rate gate over one rollout step; made-up traffic, not a real system"
+}
