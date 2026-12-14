@@ -544,7 +544,8 @@ public sealed class RolloutEngine(Db db, Publisher publisher)
     public Task<ImpactSummary> ImpactAsync(Guid tenant, Rollout r, int groupLimit = 20, CancellationToken ct = default) =>
         db.InTenantAsync(tenant, async conn =>
         {
-            // One row per candidate check. The LATERAL keeps it one row even if a caller reuses a trace id for two calls.
+            // One row per candidate check. The gateway gives each call its own trace id; the LATERAL still keeps it to one row
+            // if some other reporter reuses one.
             var pairs = r.FromVersion is null
                 ? "SELECT n.agent_id, n.tool, n.phase, 'allow' AS old, n.outcome AS new FROM decisions n " +
                   "WHERE n.environment_id = @e AND n.rule = @rule AND n.version = @to AND n.mode = 'shadow' AND n.time >= @since"

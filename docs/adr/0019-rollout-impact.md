@@ -19,7 +19,9 @@ same trace id.
 
 - No call content is stored or shown, only what the decision log already holds, so the list says who and what tool, not the arguments.
 - Totals exist only for calls seen in the shadow step.
-- A trace id reused across calls cannot inflate the count, but the pairing for those calls is approximate.
+- Calls are paired by trace id. Agents often send one `traceparent` for a whole task, so the gateway adds a part of
+  its own to make the id unique per call. A reporter that does not do this cannot inflate the count, but its pairing is
+  approximate.
 - The query reads all of the rollout's decisions each time.
 
 ## What would change this decision

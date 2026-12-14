@@ -378,6 +378,15 @@ func TestTraceIDComesFromTraceparentOrIsMadeUp(t *testing.T) {
 	}
 }
 
+func TestCallsSharingATraceGetTheirOwnID(t *testing.T) {
+	req, _ := http.NewRequest("POST", "http://x", nil)
+	req.Header.Set("traceparent", "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01")
+	a, b := callID(req), callID(req)
+	if a == b || len(a) > 64 || !strings.HasPrefix(a, "4bf92f3577b34da6a3ce929d0e0e4736.") || !strings.HasPrefix(b, "4bf92f3577b34da6a3ce929d0e0e4736.") {
+		t.Fatalf("%q %q", a, b)
+	}
+}
+
 func TestDecisionsAreReported(t *testing.T) {
 	var mu sync.Mutex
 	var got []relay.DecisionEvent
@@ -419,7 +428,7 @@ func TestDecisionsAreReported(t *testing.T) {
 		t.Fatalf("want one decision, got %+v", got)
 	}
 	d := got[0]
-	if d.Tool != "crm.refund" || d.Outcome != "deny" || d.Reason != evaluator.ReasonPermissionDenied || d.AgentID != "agent-1" || d.TraceID != "4bf92f3577b34da6a3ce929d0e0e4736" || d.Rule != "refunds" {
+	if d.Tool != "crm.refund" || d.Outcome != "deny" || d.Reason != evaluator.ReasonPermissionDenied || d.AgentID != "agent-1" || !strings.HasPrefix(d.TraceID, "4bf92f3577b34da6a3ce929d0e0e4736.") || d.Rule != "refunds" {
 		t.Fatalf("%+v", d)
 	}
 	raw, _ := json.Marshal(d)

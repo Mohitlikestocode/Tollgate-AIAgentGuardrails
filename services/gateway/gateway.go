@@ -207,7 +207,7 @@ func (s *Server) post(w http.ResponseWriter, r *http.Request, up Upstream, id Id
 		return
 	}
 
-	trace := traceID(r)
+	trace := callID(r)
 	newBody, tool, refuse := s.guardRequest(top, up, id, trace)
 	if refuse != nil {
 		writeJSONRaw(w, 200, refuse)
@@ -577,6 +577,11 @@ func scrub(s string, max int) string {
 	}
 	return b.String()
 }
+
+// callID marks the decisions of one tool call. It is the trace id followed by a part of its own, because agents often
+// send one traceparent for a whole task, and the two versions of a rule must be compared call by call. At most 49
+// characters, within the 64 the decision log keeps.
+func callID(r *http.Request) string { return traceID(r) + "." + randomHex(8) }
 
 func traceID(r *http.Request) string {
 	// W3C traceparent: version-traceid-spanid-flags

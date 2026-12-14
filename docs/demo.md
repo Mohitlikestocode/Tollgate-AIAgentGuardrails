@@ -36,6 +36,9 @@ pair. The counts are for the one rule being changed: another rule may already bl
 
 ## Limits
 
+- It leaves `refund-limit` enforced at 5000. The longer tour in the README starts with every rule watched only, so do the
+  tour first, or expect its 9000 refund to be blocked already.
+- It rolls back any rollout of `refund-limit` that is still running. Use it on a demo stack only.
 - The agents and their amounts are made up, chosen so the mistake is obvious. This shows that the parts work together.
   It says nothing about how fast a subtle mistake would be found.
 - With little traffic the judge cannot decide, and the rollout waits instead of passing. The totals and the list still

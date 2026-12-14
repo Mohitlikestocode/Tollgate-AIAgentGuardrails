@@ -52,7 +52,7 @@ export default function PolicyDetail() {
           <div className="stack">
             <PolicyDiff before={live.spec} after={spec} />
             <Section title="What would this have done last week?" aside={<Button size="sm" onClick={runPreview} disabled={running}><Play size={13} />{running ? 'Running' : 'Run preview'}</Button>}>
-              {prev ? <dl className="prev"><div><dt>Requests checked</dt><dd>{fmtNum(prev.evaluated)}</dd></div><div><dt>Would be hidden</dt><dd>{fmtNum(prev.wouldRedact)}</dd></div><div><dt>Would be blocked</dt><dd>{fmtNum(prev.wouldBlock)}</dd></div></dl> : <p className="muted">Runs your edit against recent traffic. Nothing is blocked.</p>}
+              {prev && prev.evaluated === 0 ? <p className="muted">There are no stored calls to run this on, so there is nothing to show. Start a rollout: it watches first, and lists the calls your edit would change. Nothing is blocked.</p> : prev ? <dl className="prev"><div><dt>Requests checked</dt><dd>{fmtNum(prev.evaluated)}</dd></div><div><dt>Would be hidden</dt><dd>{fmtNum(prev.wouldRedact)}</dd></div><div><dt>Would be blocked</dt><dd>{fmtNum(prev.wouldBlock)}</dd></div></dl> : <p className="muted">Runs your edit against recent traffic. Nothing is blocked.</p>}
             </Section>
             <Section title="What each tool may do" pad={false}><RuleRow pattern={p.key} note="Current default for this rule" fires={p.firesLast7d} initial="allow" /></Section>
           </div>
