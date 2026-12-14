@@ -199,7 +199,8 @@ func TestDrainReturnsEventsOnceAndMarksThemPublished(t *testing.T) {
 	f.addEvent(t, e, "policy.version.created", 7) // not the relay's business: it must stay unpublished
 
 	var mine []EnvUpdate
-	for i := 0; i < 5 && len(mine) == 0; i++ { // other tests' events may be waiting too
+	// Other tests share the database and may have left many events waiting, so drain until ours arrives.
+	for i := 0; i < 1000 && len(mine) == 0; i++ {
 		ups, _, err := f.store.Drain(ctx)
 		if err != nil {
 			t.Fatal(err)
