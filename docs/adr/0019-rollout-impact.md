@@ -1,8 +1,7 @@
 # 0019. Show which calls a rule change affects
 
-## Status
-
-Accepted.
+- Status: accepted
+- Date: 2026-12-14
 
 ## Context
 
