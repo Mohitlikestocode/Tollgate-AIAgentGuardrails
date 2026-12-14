@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Pause, Play, Undo2, FastForward, GitCompareArrows } from 'lucide-react';
 import { api } from '../../api';
+import type { Impact } from '../../lib/types';
 import { useAsync, useRolloutStream } from '../../api/hooks';
 import { useConsole, PageHead } from '../../layouts/ConsoleLayout';
 import { Button, Dialog, EmptyState, ErrorState, Pill, Skeleton, useToast } from '../../components/ui';
@@ -13,6 +14,13 @@ import { DisagreementTable } from '../../components/tollgate/DisagreementTable';
 import { StreamStatus } from '../../components/tollgate/StreamStatus';
 import { statusTone, statusWord } from './Rollouts';
 import { inFuture, timeAgo, fmtNum } from '../../lib/format';
+
+/** "37 of 1,204 calls differ: 2 newly blocked, 35 otherwise", leaving out the parts that are zero. */
+function impactWords(i: Impact): string {
+  const parts = [[i.newlyBlocked, 'newly blocked'], [i.newlyAllowed, 'newly allowed'], [i.otherChanges, 'changed in other ways']] as const;
+  const said = parts.filter(([n]) => n > 0).map(([n, w]) => `${fmtNum(n)} ${w}`).join(', ');
+  return `${fmtNum(i.changed)} of ${fmtNum(i.compared)} calls differ${said ? `: ${said}` : ''}`;
+}
 
 export default function RolloutDetail() {
   const { id = '' } = useParams();
@@ -73,7 +81,7 @@ export default function RolloutDetail() {
         </div>
       )}
       {tab === 'disagree' && (
-        <Section title="Where the new rule disagrees with the old one" aside={<span className="muted">{imp.data && imp.data.compared > 0 ? `${fmtNum(imp.data.changed)} of ${fmtNum(imp.data.compared)} calls differ: ${fmtNum(imp.data.newlyBlocked)} newly blocked, ${fmtNum(imp.data.newlyAllowed)} newly allowed` : 'Since this rollout started'}</span>} pad={false}>
+        <Section title="Where the new rule disagrees with the old one" aside={<span className="muted">{imp.data && imp.data.compared > 0 ? impactWords(imp.data) : 'Since this rollout started'}</span>} pad={false}>
           {nDis ? <DisagreementTable rows={dis.data!} /> : <EmptyState title="Nothing disagrees." body={r.status === 'completed' || r.status === 'rolled_back' ? 'This rollout is finished.' : 'No requests have been decided differently yet.'} />}
         </Section>
       )}

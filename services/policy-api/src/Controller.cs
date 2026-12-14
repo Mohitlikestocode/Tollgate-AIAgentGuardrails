@@ -169,7 +169,7 @@ try
             case "fail":
                 var bad = response.Results.First(x => x.Status == "fail");
                 log.LogWarning("Rollout {Id} of {Key} failed a check at step {Step}: {Message}", r.Id, r.Key, r.CurrentStep, Describe(bad));
-                await engine.AutoFailAsync(tenant, r.Id, r.Generation, Describe(bad), new { look, result = bad, canary = candidate.Samples, baseline = baseline.Samples }, ct);
+                await engine.AutoFailAsync(tenant, r.Id, r.Generation, Describe(bad) + await WhatItWouldChangeAsync(tenant, r, ct), new { look, result = bad, canary = candidate.Samples, baseline = baseline.Samples }, ct);
                 break;
             case "waiting":
                 await PauseIfStalledAsync(tenant, r, now, ct);
@@ -177,6 +177,24 @@ try
             case "pass":
                 await engine.AutoAdvanceAsync(tenant, r.Id, r.Generation, $"{candidate.Samples} calls on the new version and {baseline.Samples} on the old one were compared.", ct);
                 break;
+        }
+    }
+
+    /// <summary>
+    /// One sentence for the rollback message on which watched calls the new version would have treated differently. It is
+    /// extra information: if it cannot be read, the rollback goes ahead without it.
+    /// </summary>
+    private async Task<string> WhatItWouldChangeAsync(Guid tenant, Rollout r, CancellationToken ct)
+    {
+        try
+        {
+            var i = await engine.ImpactAsync(tenant, r, groupLimit: 1, ct);
+            return i.Changed == 0 ? "" : $" While it was only watched, it decided {i.Changed} of {i.Compared} calls differently ({i.NewlyBlocked} newly blocked).";
+        }
+        catch (Exception e) when (e is not OperationCanceledException)
+        {
+            log.LogWarning(e, "Could not count what rollout {Id} would have changed.", r.Id);
+            return "";
         }
     }
 

@@ -69,6 +69,37 @@ public class ControllerTests(DbFixture fx) : IClassFixture<DbFixture>
     }
 
     [NeedsDbFact]
+    public async Task TheRollbackSaysWhichWatchedCallsWouldHaveChanged()
+    {
+        var t = await fx.NewTenantAsync();
+        var key = "rule-" + Guid.NewGuid().ToString("N")[..10];
+        var rule = Rule(key).Replace("steps: [1, 5, 100]", "steps: [shadow, 100]");
+        await fx.Store!.CreateVersionAsync(t, rule, "alice");
+        await fx.Db!.InTenantAsync(t, conn => fx.Publisher!.PublishAsync(conn, t, "ctl", "prod", new PublishRequest([key], null), "alice", default));
+        await fx.Store.CreateVersionAsync(t, rule + "# v2\n", "alice");
+        var r = await fx.Engine!.StartAsync(t, key, 2, null, "prod", "alice");
+        foreach (var (version, mode, outcome) in new[] { (1, "enforce", "allow"), (2, "shadow", "deny") })
+            await fx.Db!.InTenantAsync(t, async c =>
+            {
+                await using var cmd = new NpgsqlCommand(
+                    "INSERT INTO decisions (tenant_id, environment_id, agent_id, tool, phase, rule, version, mode, outcome, latency_us, trace_id) VALUES (@t, @e, 'a', 'x', 'request', @r, @v, @m, @o, 1, 'tr')", c);
+                cmd.Parameters.AddWithValue("t", t);
+                cmd.Parameters.AddWithValue("e", r.EnvironmentId);
+                cmd.Parameters.AddWithValue("r", key);
+                cmd.Parameters.AddWithValue("v", version);
+                cmd.Parameters.AddWithValue("m", mode);
+                cmd.Parameters.AddWithValue("o", outcome);
+                return await cmd.ExecuteNonQueryAsync();
+            });
+
+        var judge = new ScriptedJudge { Answer = req => new JudgeResponse([ScriptedJudge.Result(req.Gates[0], "fail", 1)], "fail") };
+        await Controller(judge).TickAsync(t, default);
+
+        var events = await fx.Engine.EventsAsync(t, r.Id);
+        Assert.Contains(events, e => e.Kind == "gate_failed" && e.Message.Contains("decided 1 of 1 calls differently (1 newly blocked)"));
+    }
+
+    [NeedsDbFact]
     public async Task WaitingChangesNothingButIsRecordedAndCountsAsALook()
     {
         var (t, _, r) = await Started();
