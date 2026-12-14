@@ -1,5 +1,5 @@
 import type {
-  Agent, AuditEntry, Disagreement, Env, Incident, Member, Policy, PreviewResult, Rollout, RolloutEvent,
+  Agent, AuditEntry, Disagreement, Env, Impact, Incident, Member, Policy, PreviewResult, Rollout, RolloutEvent,
   Overview, RolloutStep, RolloutStreamEvent, SdkKey, ValidationResult
 } from '../lib/types';
 
@@ -13,6 +13,7 @@ export interface TollgateApi {
   listRollouts(env: Env): Promise<Rollout[]>;
   getRollout(id: string): Promise<Rollout>;
   listDisagreements(rolloutId: string): Promise<Disagreement[]>;
+  getImpact(rolloutId: string): Promise<Impact>;
   listRolloutEvents(rolloutId: string): Promise<RolloutEvent[]>;
   startRollout(input: { policyKey: string; version: number; steps: RolloutStep[]; env: Env }): Promise<Rollout>;
   pauseRollout(id: string): Promise<Rollout>;

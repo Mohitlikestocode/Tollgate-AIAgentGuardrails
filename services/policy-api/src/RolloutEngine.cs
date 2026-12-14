@@ -36,6 +36,15 @@ public sealed record GroupStats(int Samples, int Blocked, IReadOnlyList<double> 
 
 public sealed record DisagreementRow(long Id, DateTimeOffset Time, string Agent, string Tool, string Phase, string OldOutcome, string NewOutcome);
 
+/// <summary>One kind of change: this agent and tool got OldOutcome from the old version and NewOutcome from the new one, Calls times.</summary>
+public sealed record ImpactGroup(string Agent, string Tool, string Phase, string OldOutcome, string NewOutcome, int Calls);
+
+/// <summary>
+/// What the new version would change, counted over the calls that both versions checked. NewlyBlocked: was not denied, now
+/// denied. NewlyAllowed: was denied, now not. OtherChanges: any other difference, such as allow becoming redact.
+/// </summary>
+public sealed record ImpactSummary(int Compared, int Changed, int NewlyBlocked, int NewlyAllowed, int OtherChanges, IReadOnlyList<ImpactGroup> Groups);
+
 /// <summary>
 /// The rollout state machine (ADR 0014). Every change of state happens in one transaction with a row lock and a check of the
 /// generation, adds one event and one audit row, and publishes a new signed bundle. A repeated or stale command changes nothing.
@@ -525,6 +534,57 @@ public sealed class RolloutEngine(Db db, Publisher publisher)
             while (await rd.ReadAsync(ct))
                 rows.Add(new DisagreementRow(rd.GetInt64(0), rd.GetFieldValue<DateTimeOffset>(1), rd.GetString(2), rd.GetString(3), rd.GetString(4), rd.GetString(5), rd.GetString(6)));
             return rows;
+        }, ct);
+
+    /// <summary>
+    /// Totals behind DisagreementsAsync, which only lists the latest rows. Both versions check the same call only while the
+    /// new one is watched (the shadow step), so later steps add nothing here. The counts are for this rule alone: another
+    /// rule may already block a call that this one newly denies.
+    /// </summary>
+    public Task<ImpactSummary> ImpactAsync(Guid tenant, Rollout r, int groupLimit = 20, CancellationToken ct = default) =>
+        db.InTenantAsync(tenant, async conn =>
+        {
+            // One row per candidate check. The LATERAL keeps it one row even if a caller reuses a trace id for two calls.
+            var pairs = r.FromVersion is null
+                ? "SELECT n.agent_id, n.tool, n.phase, 'allow' AS old, n.outcome AS new FROM decisions n " +
+                  "WHERE n.environment_id = @e AND n.rule = @rule AND n.version = @to AND n.mode = 'shadow' AND n.time >= @since"
+                : "SELECT n.agent_id, n.tool, n.phase, o.outcome AS old, n.outcome AS new FROM decisions n " +
+                  "CROSS JOIN LATERAL (SELECT outcome FROM decisions o WHERE o.environment_id = n.environment_id AND o.trace_id = n.trace_id " +
+                  "AND o.agent_id = n.agent_id AND o.tool = n.tool AND o.phase = n.phase AND o.rule = n.rule AND o.version = @from " +
+                  "AND o.mode = 'enforce' ORDER BY o.id DESC LIMIT 1) o " +
+                  "WHERE n.environment_id = @e AND n.rule = @rule AND n.version = @to AND n.mode = 'shadow' AND n.time >= @since AND n.trace_id <> ''";
+            void Bind(NpgsqlCommand c)
+            {
+                c.Parameters.AddWithValue("e", r.EnvironmentId);
+                c.Parameters.AddWithValue("rule", r.Key);
+                c.Parameters.AddWithValue("to", r.ToVersion);
+                c.Parameters.Add(new NpgsqlParameter("from", NpgsqlDbType.Integer) { Value = (object?)r.FromVersion ?? DBNull.Value });
+                c.Parameters.AddWithValue("since", r.StartedAt);
+            }
+
+            int compared, changed, blocked, allowed;
+            await using (var totals = new NpgsqlCommand(
+                "SELECT count(*), count(*) FILTER (WHERE new <> old), count(*) FILTER (WHERE new = 'deny' AND old <> 'deny'), " +
+                $"count(*) FILTER (WHERE old = 'deny' AND new <> 'deny') FROM ({pairs}) p", conn))
+            {
+                Bind(totals);
+                await using var rd = await totals.ExecuteReaderAsync(ct);
+                await rd.ReadAsync(ct);
+                (compared, changed, blocked, allowed) = ((int)rd.GetInt64(0), (int)rd.GetInt64(1), (int)rd.GetInt64(2), (int)rd.GetInt64(3));
+            }
+
+            var groups = new List<ImpactGroup>();
+            await using (var by = new NpgsqlCommand(
+                $"SELECT agent_id, tool, phase, old, new, count(*) FROM ({pairs}) p WHERE new <> old " +
+                "GROUP BY agent_id, tool, phase, old, new ORDER BY count(*) DESC, agent_id, tool, phase, old, new LIMIT @lim", conn))
+            {
+                Bind(by);
+                by.Parameters.AddWithValue("lim", groupLimit);
+                await using var rd = await by.ExecuteReaderAsync(ct);
+                while (await rd.ReadAsync(ct))
+                    groups.Add(new ImpactGroup(rd.GetString(0), rd.GetString(1), rd.GetString(2), rd.GetString(3), rd.GetString(4), (int)rd.GetInt64(5)));
+            }
+            return new ImpactSummary(compared, changed, blocked, allowed, changed - blocked - allowed, groups);
         }, ct);
 
     // ---------------------------------------------------------------- records

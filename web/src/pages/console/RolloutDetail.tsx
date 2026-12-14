@@ -20,6 +20,7 @@ export default function RolloutDetail() {
   const toast = useToast();
   const { rollout: r, setRollout, state } = useRolloutStream(id);
   const dis = useAsync(() => api.listDisagreements(id), [id, r?.status]);
+  const imp = useAsync(() => api.getImpact(id), [id, r?.status]);
   const ev = useAsync(() => api.listRolloutEvents(id), [id, r?.generation]);
   const [tab, setTab] = useState<'overview' | 'disagree' | 'history'>('overview');
   const [confirm, setConfirm] = useState(false);
@@ -72,7 +73,7 @@ export default function RolloutDetail() {
         </div>
       )}
       {tab === 'disagree' && (
-        <Section title="Where the new rule disagrees with the old one" aside={<span className="muted">Last 10 minutes</span>} pad={false}>
+        <Section title="Where the new rule disagrees with the old one" aside={<span className="muted">{imp.data && imp.data.compared > 0 ? `${fmtNum(imp.data.changed)} of ${fmtNum(imp.data.compared)} calls differ: ${fmtNum(imp.data.newlyBlocked)} newly blocked, ${fmtNum(imp.data.newlyAllowed)} newly allowed` : 'Since this rollout started'}</span>} pad={false}>
           {nDis ? <DisagreementTable rows={dis.data!} /> : <EmptyState title="Nothing disagrees." body={r.status === 'completed' || r.status === 'rolled_back' ? 'This rollout is finished.' : 'No requests have been decided differently yet.'} />}
         </Section>
       )}

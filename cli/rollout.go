@@ -71,13 +71,15 @@ func parseSteps(s string) ([]any, error) {
 
 func cmdRollout(args []string, e Env) error {
 	if len(args) == 0 {
-		return usageError("rollout needs a subcommand: start, list, status, pause, resume, rollback or promote")
+		return usageError("rollout needs a subcommand: start, list, status, impact, pause, resume, rollback or promote")
 	}
 	switch args[0] {
 	case "start":
 		return cmdRolloutStart(args[1:], e)
 	case "list":
 		return cmdRolloutList(args[1:], e)
+	case "impact":
+		return cmdRolloutImpact(args[1:], e)
 	case "status", "pause", "resume", "rollback", "promote":
 		return cmdRolloutAct(args[0], args[1:], e)
 	}
@@ -165,5 +167,57 @@ func cmdRolloutAct(action string, args []string, e Env) error {
 		return err
 	}
 	out.print(e)
+	return nil
+}
+
+var outcomeWords = map[string]string{"allow": "allowed", "deny": "blocked", "redact": "hidden", "escalate": "needs approval"}
+
+func outcomeWord(o string) string {
+	if w, ok := outcomeWords[o]; ok {
+		return w
+	}
+	return printable(o)
+}
+
+// cmdRolloutImpact says which calls the new version would treat differently.
+func cmdRolloutImpact(args []string, e Env) error {
+	if len(args) != 1 || strings.HasPrefix(args[0], "-") {
+		return usageError("rollout impact needs the rollout id")
+	}
+	a, err := e.api()
+	if err != nil {
+		return err
+	}
+	var out struct {
+		Compared     int `json:"compared"`
+		Changed      int `json:"changed"`
+		NewlyBlocked int `json:"newlyBlocked"`
+		NewlyAllowed int `json:"newlyAllowed"`
+		OtherChanges int `json:"otherChanges"`
+		Groups       []struct {
+			Agent       string `json:"agent"`
+			Tool        string `json:"tool"`
+			Phase       string `json:"phase"`
+			OldDecision string `json:"oldDecision"`
+			NewDecision string `json:"newDecision"`
+			Calls       int    `json:"calls"`
+		} `json:"groups"`
+	}
+	if _, err := a.do("GET", "/v1/rollouts/"+url.PathEscape(args[0])+"/impact", nil, "", &out); err != nil {
+		return err
+	}
+	if out.Compared == 0 {
+		fmt.Fprintln(e.Stdout, "No calls have been checked by both versions yet. This needs a shadow step that agents have used.")
+		return nil
+	}
+	fmt.Fprintf(e.Stdout, "%d calls checked by both versions, %d decided differently: %d newly blocked, %d newly allowed, %d other.\n",
+		out.Compared, out.Changed, out.NewlyBlocked, out.NewlyAllowed, out.OtherChanges)
+	for _, g := range out.Groups {
+		phase := ""
+		if g.Phase == "response" {
+			phase = " (answer)"
+		}
+		fmt.Fprintf(e.Stdout, "  %6d  %s  %s%s  %s -> %s\n", g.Calls, printable(g.Agent), printable(g.Tool), phase, outcomeWord(g.OldDecision), outcomeWord(g.NewDecision))
+	}
 	return nil
 }

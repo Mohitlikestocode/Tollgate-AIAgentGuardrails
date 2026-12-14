@@ -31,6 +31,7 @@ const q = (o: Record<string, string>) => '?' + new URLSearchParams(o).toString()
 export const liveApi: TollgateApi = {
   listRollouts: env => http('GET', `/v1/rollouts${q({ env })}`).then((r: any) => r.items),
   getRollout: id => http('GET', `/v1/rollouts/${id}`),
+  getImpact: id => http('GET', `/v1/rollouts/${id}/impact`),
   listDisagreements: id => http('GET', `/v1/rollouts/${id}/disagreements`).then((r: any) => r.items),
   listRolloutEvents: id => http('GET', `/v1/rollouts/${id}/events`).then((r: any) => r.items),
   startRollout: input => http('POST', '/v1/rollouts', input),

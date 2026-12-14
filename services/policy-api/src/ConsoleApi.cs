@@ -173,6 +173,17 @@ public static class ConsoleApi
             });
         });
 
+        v1.MapGet("/rollouts/{id}/impact", async (string id, RolloutEngine engine, CancellationToken ct) =>
+        {
+            var r = await engine.GetAsync(Db.DefaultTenant, ParseId(id), ct) ?? throw new UserError("NOT_FOUND", "There is no such rollout.", 404);
+            var s = await engine.ImpactAsync(Db.DefaultTenant, r, ct: ct);
+            return Results.Ok(new
+            {
+                compared = s.Compared, changed = s.Changed, newlyBlocked = s.NewlyBlocked, newlyAllowed = s.NewlyAllowed, otherChanges = s.OtherChanges,
+                groups = s.Groups.Select(g => new { agent = g.Agent, tool = g.Tool, phase = g.Phase, oldDecision = g.OldOutcome, newDecision = g.NewOutcome, calls = g.Calls }),
+            });
+        });
+
         v1.MapPost("/rollouts", async (HttpContext ctx, RolloutEngine engine, Db db, CancellationToken ct) =>
         {
             using var reader = new StreamReader(ctx.Request.Body, Encoding.UTF8);

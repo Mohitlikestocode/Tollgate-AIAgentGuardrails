@@ -357,6 +357,44 @@ public class RolloutTests(DbFixture fx) : IClassFixture<DbFixture>
     }
 
     [NeedsDbFact]
+    public async Task ImpactCountsEveryComparedCallAndGroupsTheChanges()
+    {
+        var (t, key) = await Setup();
+        var r = await fx.Engine!.StartAsync(t, key, 2, null, "prod", "alice");
+        async Task Call(string trace, string old, string next, string tool = "email.send")
+        {
+            await Decide(t, r, 1, "enforce", old, 10, trace, tool: tool);
+            await Decide(t, r, 2, "shadow", next, 10, trace, tool: tool);
+        }
+        await Call("same", "allow", "allow");
+        await Call("b1", "allow", "deny");
+        await Call("b2", "allow", "deny");
+        await Call("freed", "deny", "allow", "chat.reply");
+        await Call("hidden", "allow", "redact", "chat.reply");
+        await Decide(t, r, 2, "shadow", "deny", 10, "no-partner"); // nothing to compare it with
+
+        var s = await fx.Engine.ImpactAsync(t, r);
+        Assert.Equal((5, 4, 2, 1, 1), (s.Compared, s.Changed, s.NewlyBlocked, s.NewlyAllowed, s.OtherChanges));
+        Assert.Equal(("email.send", "allow", "deny", 2), (s.Groups[0].Tool, s.Groups[0].OldOutcome, s.Groups[0].NewOutcome, s.Groups[0].Calls));
+        Assert.Equal(3, s.Groups.Count);
+        Assert.Single((await fx.Engine.ImpactAsync(t, r, groupLimit: 1)).Groups);
+    }
+
+    [NeedsDbFact]
+    public async Task ImpactDoesNotDoubleCountAReusedTraceId()
+    {
+        var (t, key) = await Setup();
+        var r = await fx.Engine!.StartAsync(t, key, 2, null, "prod", "alice");
+        for (var i = 0; i < 2; i++)
+        {
+            await Decide(t, r, 1, "enforce", "allow", 10, "one-trace");
+            await Decide(t, r, 2, "shadow", "deny", 10, "one-trace");
+        }
+        var s = await fx.Engine.ImpactAsync(t, r);
+        Assert.Equal((2, 2), (s.Compared, s.NewlyBlocked));
+    }
+
+    [NeedsDbFact]
     public async Task ARuleThatWasNeverEnforcedCountsEveryNonAllowAsADisagreement()
     {
         var t = await fx.NewTenantAsync();

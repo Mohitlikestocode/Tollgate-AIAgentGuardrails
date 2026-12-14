@@ -1,5 +1,5 @@
 import type {
-  Agent, AuditEntry, Disagreement, Env, GateResult, Incident, Member, Policy, PreviewResult, Rollout, RolloutEvent,
+  Agent, AuditEntry, Disagreement, Env, GateResult, Impact, Incident, Member, Policy, PreviewResult, Rollout, RolloutEvent,
   Overview, RolloutStep, RolloutStreamEvent, SdkKey, ValidationResult
 } from '../lib/types';
 import { ApiError } from '../lib/types';
@@ -55,6 +55,16 @@ const policies: Policy[] = [
   { key: 'spend-cap', title: 'Daily spend cap per agent', description: 'Stops an agent that goes over its daily budget.', type: 'budget', failureMode: 'closed', activeVersion: 2, firesLast7d: 47,
     versions: [{ version: 2, author: 'marcus', createdAt: ago(60 * 24 * 20), hash: 'sha256:4c18aa90…', note: 'Per-agent budgets', spec: `apiVersion: tollgate/v1\nkind: Guardrail\nmetadata:\n  key: spend-cap\nspec:\n  type: budget\n  perAgentDailyUsd: 25\n  action: deny\n  failureMode: closed` }] }
 ];
+
+const impact: Impact = {
+  compared: 1204, changed: 37, newlyBlocked: 0, newlyAllowed: 0, otherChanges: 37,
+  groups: [
+    { agent: 'billing-agent', tool: 'email.send', phase: 'request', oldDecision: 'allow', newDecision: 'redact', calls: 19 },
+    { agent: 'support-bot-eu', tool: 'chat.reply', phase: 'response', oldDecision: 'allow', newDecision: 'redact', calls: 11 },
+    { agent: 'ops-runner', tool: 'email.send', phase: 'request', oldDecision: 'allow', newDecision: 'redact', calls: 7 }
+  ]
+};
+const noImpact: Impact = { compared: 0, changed: 0, newlyBlocked: 0, newlyAllowed: 0, otherChanges: 0, groups: [] };
 
 const disagreements: Disagreement[] = [
   { id: 'd1', ts: ago(1), agent: 'support-bot-eu', tool: 'chat.reply', what: 'Phone number in a reply', oldDecision: 'allow', newDecision: 'redact' },
@@ -120,6 +130,7 @@ export const mockApi: TollgateApi = {
   getOverview: async () => wait(overview),
   listRollouts: async (env: Env) => wait(rollouts.filter(r => r.env === env || env === 'prod')),
   getRollout: async id => wait(find(id)),
+  getImpact: async id => { const s = find(id).status; return wait(s === 'shadow' || s === 'canary' ? impact : noImpact); },
   listDisagreements: async id => { find(id); return wait(find(id).status === 'shadow' || find(id).status === 'canary' ? disagreements : []); },
   listRolloutEvents: async id => wait(eventsFor(find(id))),
   startRollout: async ({ policyKey, version, steps, env }) => {

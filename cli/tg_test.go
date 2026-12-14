@@ -49,6 +49,10 @@ func (f *fakeAPI) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch {
+	case r.URL.Path == "/v1/rollouts/r-1/impact":
+		io.WriteString(w, `{"compared":10,"changed":3,"newlyBlocked":3,"newlyAllowed":0,"otherChanges":0,"groups":[{"agent":"billing-agent\u001b[31m","tool":"email.send","phase":"response","oldDecision":"allow","newDecision":"deny","calls":3}]}`)
+	case r.URL.Path == "/v1/rollouts/r-empty/impact":
+		io.WriteString(w, `{"compared":0,"groups":[]}`)
 	case r.URL.Path == "/v1/policies" && r.Method == "GET":
 		io.WriteString(w, `{"items":[{"key":"pii","project":"support","type":"content_rule","latestVersion":3}]}`)
 	case r.URL.Path == "/v1/policies" && r.Method == "POST":
@@ -497,5 +501,28 @@ func TestRollouts(t *testing.T) {
 		if code := r.run(bad...); code != 2 {
 			t.Fatalf("%v gave %d", bad, code)
 		}
+	}
+}
+
+func TestRolloutImpact(t *testing.T) {
+	api := newAPI(t)
+	r := loggedIn(t, api)
+	if code := r.run("rollout", "impact", "r-1"); code != 0 || api.last() != "GET /v1/rollouts/r-1/impact" {
+		t.Fatalf("%d %s %s", code, api.last(), r.err)
+	}
+	for _, want := range []string{"10 calls checked by both versions, 3 decided differently: 3 newly blocked", "billing-agent", "allowed -> blocked", "(answer)"} {
+		if !strings.Contains(r.out.String(), want) {
+			t.Fatalf("missing %q in %s", want, r.out)
+		}
+	}
+	if strings.Contains(r.out.String(), "\x1b") {
+		t.Fatal("a control character from an agent name reached the terminal")
+	}
+	r.out.Reset()
+	if code := r.run("rollout", "impact", "r-empty"); code != 0 || !strings.Contains(r.out.String(), "No calls have been checked by both versions") {
+		t.Fatalf("%d %s", code, r.out)
+	}
+	if code := r.run("rollout", "impact"); code != 2 {
+		t.Fatalf("%d", code)
 	}
 }

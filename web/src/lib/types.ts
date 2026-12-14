@@ -55,6 +55,24 @@ export interface Disagreement {
   newDecision: Decision;
 }
 
+export interface ImpactGroup {
+  agent: string;
+  tool: string;
+  phase: 'request' | 'response';
+  oldDecision: Decision;
+  newDecision: Decision;
+  calls: number;
+}
+
+export interface Impact {
+  compared: number;        // calls both versions checked
+  changed: number;
+  newlyBlocked: number;
+  newlyAllowed: number;
+  otherChanges: number;
+  groups: ImpactGroup[];
+}
+
 export interface RolloutEvent {
   id: string;
   ts: string;
