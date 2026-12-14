@@ -11,6 +11,12 @@ public sealed class DecisionStore(Db db)
 {
     public const int MaxLimit = 500;
 
+    /// <summary>
+    /// SQL that counts calls, not rows, over a decisions table named d. Each rule that checks a call writes its own row, so
+    /// count(*) would count one call several times. The rows of a call share its trace id, phase, agent, tool and time.
+    /// </summary>
+    public const string Calls = "count(DISTINCT (d.trace_id, d.phase, d.agent_id, d.tool, d.time))";
+
     private static readonly HashSet<string> Outcomes = ["allow", "deny", "redact", "escalate"];
     private static readonly HashSet<string> Modes = ["enforce", "shadow"];
 

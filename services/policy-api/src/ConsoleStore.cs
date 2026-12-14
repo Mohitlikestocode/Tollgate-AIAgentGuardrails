@@ -67,7 +67,7 @@ public sealed class ConsoleStore(Db db)
         {
             int decisions, blocked, held, agents, connected;
             await using (var c = new NpgsqlCommand(
-                "SELECT count(*), count(*) FILTER (WHERE d.outcome = 'deny' AND d.mode = 'enforce'), count(*) FILTER (WHERE d.outcome = 'escalate' AND d.mode = 'enforce'), " +
+                "SELECT " + DecisionStore.Calls + ", " + DecisionStore.Calls + " FILTER (WHERE d.outcome = 'deny' AND d.mode = 'enforce'), " + DecisionStore.Calls + " FILTER (WHERE d.outcome = 'escalate' AND d.mode = 'enforce'), " +
                 "count(DISTINCT d.agent_id), count(DISTINCT d.agent_id) FILTER (WHERE d.time > now() - interval '5 minutes') " +
                 "FROM decisions d JOIN environments e ON e.id = d.environment_id WHERE e.name = @env AND d.time > now() - interval '24 hours'", conn))
             {
@@ -80,9 +80,9 @@ public sealed class ConsoleStore(Db db)
             var all = new List<int>();
             var bad = new List<int>();
             await using (var s = new NpgsqlCommand(
-                "SELECT gs.h, count(x.id), count(x.id) FILTER (WHERE x.outcome = 'deny' AND x.mode = 'enforce') " +
+                "SELECT gs.h, count(DISTINCT x.call), count(DISTINCT x.call) FILTER (WHERE x.outcome = 'deny' AND x.mode = 'enforce') " +
                 "FROM generate_series(date_trunc('hour', now()) - interval '23 hours', date_trunc('hour', now()), interval '1 hour') gs(h) " +
-                "LEFT JOIN (SELECT d.id, d.time, d.outcome, d.mode FROM decisions d JOIN environments e ON e.id = d.environment_id WHERE e.name = @env AND d.time > now() - interval '25 hours') x " +
+                "LEFT JOIN (SELECT (d.trace_id, d.phase, d.agent_id, d.tool, d.time) AS call, d.time, d.outcome, d.mode FROM decisions d JOIN environments e ON e.id = d.environment_id WHERE e.name = @env AND d.time > now() - interval '25 hours') x " +
                 "  ON date_trunc('hour', x.time) = gs.h GROUP BY gs.h ORDER BY gs.h", conn))
             {
                 s.Parameters.AddWithValue("env", environment);

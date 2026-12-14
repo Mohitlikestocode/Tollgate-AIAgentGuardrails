@@ -106,7 +106,7 @@ public class InsightsTests(DbFixture fx) : IClassFixture<DbFixture>
         {
             await using var cmd = new NpgsqlCommand(
                 "INSERT INTO decisions (time, tenant_id, environment_id, agent_id, tool, phase, rule, version, mode, outcome, latency_us, trace_id) " +
-                "SELECT @from + (g * interval '1 second'), @t, @e, @a, 'x', 'request', @r, 2, 'enforce', CASE WHEN g < @d THEN 'deny' ELSE 'allow' END, 10, 'tr' FROM generate_series(0, @n - 1) g", conn);
+                "SELECT @from + (g * interval '1 second'), @t, @e, @a, 'x', 'request', @r, 2, 'enforce', CASE WHEN g < @d THEN 'deny' ELSE 'allow' END, 10, @r || g FROM generate_series(0, @n - 1) g", conn);
             cmd.Parameters.AddWithValue("from", from);
             cmd.Parameters.AddWithValue("t", t);
             cmd.Parameters.AddWithValue("e", env);
@@ -116,6 +116,30 @@ public class InsightsTests(DbFixture fx) : IClassFixture<DbFixture>
             cmd.Parameters.AddWithValue("d", denied);
             return await cmd.ExecuteNonQueryAsync();
         });
+
+    [NeedsDbFact]
+    public async Task ACallCheckedByTwoRulesIsOneCall()
+    {
+        var t = await fx.NewTenantAsync();
+        var (_, env) = await RolloutAsync(t, DateTimeOffset.UtcNow, 10);
+        var now = DateTimeOffset.UtcNow;
+        var from = InsightsStore.Floor(now).AddMinutes(-5);
+        // Two rules check the same ten calls: same trace, agent, tool and time.
+        foreach (var rule in new[] { "one", "two" })
+            await fx.Db!.InTenantAsync(t, async conn =>
+            {
+                await using var cmd = new NpgsqlCommand(
+                    "INSERT INTO decisions (time, tenant_id, environment_id, agent_id, tool, phase, rule, version, mode, outcome, latency_us, trace_id) " +
+                    "SELECT @from + (g * interval '1 second'), @t, @e, 'a', 'x', 'request', @r, 1, 'enforce', CASE WHEN g < 4 THEN 'deny' ELSE 'allow' END, 10, 'call-' || g FROM generate_series(0, 9) g", conn);
+                cmd.Parameters.AddWithValue("from", from);
+                cmd.Parameters.AddWithValue("t", t);
+                cmd.Parameters.AddWithValue("e", env);
+                cmd.Parameters.AddWithValue("r", rule);
+                return await cmd.ExecuteNonQueryAsync();
+            });
+        var bucket = Assert.Single(await Store().BucketsAsync(t, "prod", now), b => b.Total > 0);
+        Assert.Equal((10L, 4L), ((long)bucket.Total, (long)bucket.Bad));
+    }
 
     /// <summary>Three hours of traffic: 36 buckets of 100 calls on each rule. The 'bad' rule starts blocking 40% at bucket 'badFrom'.</summary>
     private async Task History(Guid t, Guid env, DateTimeOffset now, string good1, string good2, string bad, int badFrom)

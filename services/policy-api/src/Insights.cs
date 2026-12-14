@@ -236,7 +236,7 @@ public sealed class InsightsStore(Db db, RolloutEngine rollouts, IRanker ranker,
             var until = Floor(now);
             var since = until - TimeSpan.FromMinutes(Detector.BucketMinutes * SeriesBuckets);
             await using var cmd = new NpgsqlCommand(
-                "SELECT date_bin('5 minutes', d.time, TIMESTAMPTZ '2000-01-01 00:00:00+00'), count(*), count(*) FILTER (WHERE d.outcome = 'deny') " +
+                "SELECT date_bin('5 minutes', d.time, TIMESTAMPTZ '2000-01-01 00:00:00+00'), " + DecisionStore.Calls + ", " + DecisionStore.Calls + " FILTER (WHERE d.outcome = 'deny') " +
                 "FROM decisions d JOIN environments e ON e.id = d.environment_id WHERE e.name = @env AND d.mode = 'enforce' AND d.time >= @since AND d.time < @until GROUP BY 1", conn);
             cmd.Parameters.AddWithValue("env", env);
             cmd.Parameters.AddWithValue("since", since);
@@ -262,7 +262,7 @@ public sealed class InsightsStore(Db db, RolloutEngine rollouts, IRanker ranker,
     private static async Task<(long Total, long Bad)> CountAsync(NpgsqlConnection conn, string env, DateTimeOffset from, DateTimeOffset to, Scope scope, CancellationToken ct)
     {
         await using var cmd = new NpgsqlCommand(
-            "SELECT count(*), count(*) FILTER (WHERE d.outcome = 'deny') FROM decisions d JOIN environments e ON e.id = d.environment_id " +
+            "SELECT " + DecisionStore.Calls + ", " + DecisionStore.Calls + " FILTER (WHERE d.outcome = 'deny') FROM decisions d JOIN environments e ON e.id = d.environment_id " +
             "WHERE e.name = @env AND d.mode = 'enforce' AND d.time >= @from AND d.time < @to " +
             "AND (@rules::text[] IS NULL OR d.rule = ANY(@rules)) " +
             "AND (@agents::text[] IS NULL OR EXISTS (SELECT 1 FROM unnest(@agents::text[]) p WHERE starts_with(d.agent_id, p)))", conn);

@@ -49,8 +49,13 @@ A watched version of a permission rule is judged together with the enforced perm
 would be once enforced. Before December 2026 it was judged alone and the set was logged under a joined name, so a
 harmless edit to one of two rules on a tool looked as if it would block calls, and was rolled back.
 
-So with two permission rules on a tool, one call writes two rows, and a count of decision rows is not a count of calls.
-A budget or content rule added a row per rule already.
+So with two permission rules on a tool, one call writes two rows. A budget or content rule added a row per rule already.
+The incident detector and the console overview count calls, not rows.
+
+Two limits follow. A denial by the set is recorded against every rule in it, also one that only holds permits, so the
+per rule figures can overstate what a rule did. And a watched version is compared only on calls it applies to: if it stops
+covering a tool, those calls show no difference while watched, and enforcing it can still change them. Read a change to
+`appliesTo` by eye.
 
 ## Trade-offs
 

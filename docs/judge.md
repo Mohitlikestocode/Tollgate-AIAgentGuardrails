@@ -40,12 +40,12 @@ Here all blocking comes from about a tenth of the agents, chosen by chance.
 
 This is the weak spot. The judge knows that calls from one agent are alike, so it treats the result as coming from a
 handful of affected agents, not from thousands of calls. It then usually cannot decide, even when the change is far
-over its limit. It is safe in one way: a change that is over its limit passed in at most 0.35% of runs in any case
+over its limit. It is safe in one way: a change that is over its limit passed in at most 0.2% of runs in any case
 above. But the rollout waits, is paused after 24 hours, and a person has to look. `tg rollout impact <id>` is what that
 person should read.
 
-One idea was tried and dropped: judging a watched step on the calls both versions checked. It halved the calls needed in
-the first table's 5 point case, and helped little here, because the doubt is about which agents are affected.
+One idea was tried and dropped: judging a watched step on the calls both versions checked. It helped little here, because
+the doubt is about which agents are affected. That trial was not kept, so no numbers from it are given.
 
 ## What this does not show
 
