@@ -157,6 +157,10 @@ func Validate(g *Guardrail, root *yaml.Node) []Issue {
 		if !finite(s.Threshold) || s.Threshold <= 0 || s.Threshold > 1 {
 			v.errf([]string{"spec", "threshold"}, "threshold must be a number above 0 and at most 1")
 		}
+	case TypeFlag:
+		for _, p := range flagProblems(s.Flag) {
+			v.errf([]string{"spec", "flag"}, "%s", p)
+		}
 	case TypeBudget:
 		if s.Budget == nil || !finite(s.Budget.MaxSpendPerDay) || s.Budget.MaxSpendPerDay < 0 ||
 			(s.Budget.MaxCallsPerMinute <= 0 && s.Budget.MaxSpendPerDay <= 0) {

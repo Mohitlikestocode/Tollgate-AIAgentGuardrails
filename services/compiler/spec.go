@@ -49,6 +49,7 @@ type Spec struct {
 	Model       string    `yaml:"model,omitempty" json:"model,omitempty"`
 	Threshold   float64   `yaml:"threshold,omitempty" json:"threshold,omitempty"`
 	Budget      *Budget   `yaml:"budget,omitempty" json:"budget,omitempty"`
+	Flag        *FlagSpec `yaml:"flag,omitempty" json:"flag,omitempty"`
 	FailureMode string    `yaml:"failureMode" json:"failureMode"`
 	Rollout     Rollout   `yaml:"rollout" json:"rollout"`
 }

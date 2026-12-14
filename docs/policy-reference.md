@@ -107,6 +107,28 @@ for now.
 
 `type: classifier_rule` with `model` and a `threshold` above 0 and up to 1. The model is named `tollgate-injection@v2`: a name and a version. A rule asks the classifier service for exactly that version, so changing the version in a policy is a rule change and goes through a rollout like any other. Set `TG_CLASSIFIER_URL` on the gateway (or pass `Options.Classifier` in the Go SDK) to turn the check on. Without a classifier, or if it is slow or down, the rule's `failureMode` decides. See [classifier.md](classifier.md).
 
+## Flags
+
+`type: flag` is a feature flag or a piece of config that agents read. It never blocks a tool call. It is compiled, signed and published like any rule, so a change to it can be rolled out to 1, 5, 25 and 100 percent and rolled back.
+
+```yaml
+spec:
+  type: flag
+  failureMode: open
+  rollout: { steps: [1, 5, 25, 100], minSamplesPerStep: 100 }
+  flag:
+    variants: { on: true, off: false }
+    defaultVariant: off
+    targeting:
+      - { variant: on, when: { team: support }, percent: 25 }
+```
+
+Rules are tried in order and the first match wins. A rule matches when every `when` entry equals the same attribute of the context (compared as text), and, with `percent`, the targeting key falls in that share of the 10,000 buckets. A percent rule needs a targeting key. Limits: 50 variants, 50 rules, 10 `when` entries, 4096 bytes for each value.
+
+**Read flags** with the C# SDK ([sdk-dotnet.md](sdk-dotnet.md)) or over HTTP with OFREP ([ofrep.md](ofrep.md)).
+
+**Rolling out a flag is stepped by hand.** Flag reads are not recorded, so the automatic gates have nothing to measure. Move it on with `tg rollout promote ID` and back with `tg rollout rollback ID`. Left alone it pauses after the stall time. `TODO(phase-3b)`: record flag reads so gates can judge them.
+
 ## Gates
 
 ```yaml

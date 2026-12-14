@@ -1,0 +1,543 @@
+{
+  "description": "Flag evaluation vectors. Every SDK and the relay must give these answers. Attributes are compared as text.",
+  "bundle": {
+    "tenant": "t1",
+    "environment": "prod",
+    "keyId": "k",
+    "version": 7,
+    "items": [
+      {
+        "key": "static-flag",
+        "baseline": {
+          "version": 1,
+          "spec": {
+            "type": "flag",
+            "failureMode": "open",
+            "appliesTo": {
+              "tools": [],
+              "phase": ""
+            },
+            "rollout": {
+              "steps": [],
+              "minSamplesPerStep": 0,
+              "minDurationPerStep": "",
+              "gates": []
+            },
+            "flag": {
+              "variants": {
+                "on": true,
+                "off": false
+              },
+              "defaultVariant": "off"
+            }
+          }
+        },
+        "mode": "enforce",
+        "percent": 0
+      },
+      {
+        "key": "team-flag",
+        "baseline": {
+          "version": 3,
+          "spec": {
+            "type": "flag",
+            "failureMode": "open",
+            "appliesTo": {
+              "tools": [],
+              "phase": ""
+            },
+            "rollout": {
+              "steps": [],
+              "minSamplesPerStep": 0,
+              "minDurationPerStep": "",
+              "gates": []
+            },
+            "flag": {
+              "variants": {
+                "on": true,
+                "off": false
+              },
+              "defaultVariant": "off",
+              "targeting": [
+                {
+                  "variant": "on",
+                  "when": {
+                    "team": "support"
+                  }
+                }
+              ]
+            }
+          }
+        },
+        "mode": "enforce",
+        "percent": 0
+      },
+      {
+        "key": "refund-limit",
+        "baseline": {
+          "version": 2,
+          "spec": {
+            "type": "flag",
+            "failureMode": "open",
+            "appliesTo": {
+              "tools": [],
+              "phase": ""
+            },
+            "rollout": {
+              "steps": [],
+              "minSamplesPerStep": 0,
+              "minDurationPerStep": "",
+              "gates": []
+            },
+            "flag": {
+              "variants": {
+                "on": true,
+                "off": false
+              },
+              "defaultVariant": "off",
+              "targeting": [
+                {
+                  "variant": "on",
+                  "percent": 30
+                }
+              ]
+            }
+          }
+        },
+        "mode": "enforce",
+        "percent": 0
+      },
+      {
+        "key": "pii-outbound-email",
+        "baseline": {
+          "version": 1,
+          "spec": {
+            "type": "flag",
+            "failureMode": "open",
+            "appliesTo": {
+              "tools": [],
+              "phase": ""
+            },
+            "rollout": {
+              "steps": [],
+              "minSamplesPerStep": 0,
+              "minDurationPerStep": "",
+              "gates": []
+            },
+            "flag": {
+              "variants": {
+                "low": 5,
+                "high": 50.5,
+                "cfg": {
+                  "retries": 3,
+                  "mode": "strict"
+                },
+                "name": "alpha"
+              },
+              "defaultVariant": "low",
+              "targeting": [
+                {
+                  "variant": "cfg",
+                  "when": {
+                    "region": "eu"
+                  },
+                  "percent": 100
+                },
+                {
+                  "variant": "high",
+                  "when": {
+                    "region": "eu"
+                  }
+                }
+              ]
+            }
+          }
+        },
+        "mode": "enforce",
+        "percent": 0
+      },
+      {
+        "key": "ordered",
+        "baseline": {
+          "version": 1,
+          "spec": {
+            "type": "flag",
+            "failureMode": "open",
+            "appliesTo": {
+              "tools": [],
+              "phase": ""
+            },
+            "rollout": {
+              "steps": [],
+              "minSamplesPerStep": 0,
+              "minDurationPerStep": "",
+              "gates": []
+            },
+            "flag": {
+              "variants": {
+                "a": "A",
+                "b": "B",
+                "c": "C"
+              },
+              "defaultVariant": "c",
+              "targeting": [
+                {
+                  "variant": "a",
+                  "when": {
+                    "x": "1"
+                  }
+                },
+                {
+                  "variant": "b",
+                  "when": {
+                    "x": "1"
+                  }
+                }
+              ]
+            }
+          }
+        },
+        "mode": "enforce",
+        "percent": 0
+      },
+      {
+        "key": "a",
+        "baseline": {
+          "version": 1,
+          "spec": {
+            "type": "flag",
+            "failureMode": "open",
+            "appliesTo": {
+              "tools": [],
+              "phase": ""
+            },
+            "rollout": {
+              "steps": [],
+              "minSamplesPerStep": 0,
+              "minDurationPerStep": "",
+              "gates": []
+            },
+            "flag": {
+              "variants": {
+                "on": true,
+                "off": false
+              },
+              "defaultVariant": "off",
+              "targeting": [
+                {
+                  "variant": "on",
+                  "when": {
+                    "team": "support"
+                  },
+                  "percent": 100
+                }
+              ]
+            }
+          }
+        },
+        "mode": "enforce",
+        "percent": 0
+      },
+      {
+        "key": "not-a-flag",
+        "baseline": {
+          "version": 1,
+          "spec": {
+            "type": "content_rule",
+            "failureMode": "closed",
+            "appliesTo": {
+              "tools": [
+                "*"
+              ],
+              "phase": "response"
+            },
+            "rollout": {
+              "steps": [],
+              "minSamplesPerStep": 0,
+              "minDurationPerStep": "",
+              "gates": []
+            },
+            "action": "deny",
+            "detectors": [
+              "email"
+            ]
+          }
+        },
+        "mode": "enforce",
+        "percent": 0
+      },
+      {
+        "key": "rolling-flag",
+        "baseline": {
+          "version": 1,
+          "spec": {
+            "type": "flag",
+            "failureMode": "open",
+            "appliesTo": {
+              "tools": [],
+              "phase": ""
+            },
+            "rollout": {
+              "steps": [],
+              "minSamplesPerStep": 0,
+              "minDurationPerStep": "",
+              "gates": []
+            },
+            "flag": {
+              "variants": {
+                "on": true,
+                "off": false
+              },
+              "defaultVariant": "off"
+            }
+          }
+        },
+        "mode": "enforce",
+        "percent": 50,
+        "candidate": {
+          "version": 2,
+          "spec": {
+            "type": "flag",
+            "failureMode": "open",
+            "appliesTo": {
+              "tools": [],
+              "phase": ""
+            },
+            "rollout": {
+              "steps": [],
+              "minSamplesPerStep": 0,
+              "minDurationPerStep": "",
+              "gates": []
+            },
+            "flag": {
+              "variants": {
+                "on": true,
+                "off": false
+              },
+              "defaultVariant": "on"
+            }
+          }
+        }
+      }
+    ]
+  },
+  "cases": [
+    {
+      "name": "a flag with no rules gives its default",
+      "flag": "static-flag",
+      "targetingKey": "agent-001",
+      "attributes": {},
+      "expected": {
+        "value": false,
+        "variant": "off",
+        "reason": "STATIC",
+        "version": 1
+      }
+    },
+    {
+      "name": "no targeting key is fine for a static flag",
+      "flag": "static-flag",
+      "targetingKey": "",
+      "attributes": {},
+      "expected": {
+        "value": false,
+        "variant": "off",
+        "reason": "STATIC",
+        "version": 1
+      }
+    },
+    {
+      "name": "a when rule matches on equal attributes",
+      "flag": "team-flag",
+      "targetingKey": "agent-001",
+      "attributes": {
+        "team": "support"
+      },
+      "expected": {
+        "value": true,
+        "variant": "on",
+        "reason": "TARGETING_MATCH",
+        "version": 3
+      }
+    },
+    {
+      "name": "a when rule that does not match falls to the default",
+      "flag": "team-flag",
+      "targetingKey": "agent-001",
+      "attributes": {
+        "team": "sales"
+      },
+      "expected": {
+        "value": false,
+        "variant": "off",
+        "reason": "DEFAULT",
+        "version": 3
+      }
+    },
+    {
+      "name": "a missing attribute does not match",
+      "flag": "team-flag",
+      "targetingKey": "agent-001",
+      "attributes": {},
+      "expected": {
+        "value": false,
+        "variant": "off",
+        "reason": "DEFAULT",
+        "version": 3
+      }
+    },
+    {
+      "name": "percent: bucket 2724 is inside the first 30 percent",
+      "flag": "refund-limit",
+      "targetingKey": "agent-001",
+      "attributes": {},
+      "expected": {
+        "value": true,
+        "variant": "on",
+        "reason": "SPLIT",
+        "version": 2
+      }
+    },
+    {
+      "name": "percent: bucket 8903 is outside the first 30 percent",
+      "flag": "refund-limit",
+      "targetingKey": "support-bot",
+      "attributes": {},
+      "expected": {
+        "value": false,
+        "variant": "off",
+        "reason": "DEFAULT",
+        "version": 2
+      }
+    },
+    {
+      "name": "percent needs a targeting key",
+      "flag": "refund-limit",
+      "targetingKey": "",
+      "attributes": {},
+      "expected": {
+        "value": false,
+        "variant": "off",
+        "reason": "DEFAULT",
+        "version": 2
+      }
+    },
+    {
+      "name": "a variant can be an object and the first matching rule wins",
+      "flag": "pii-outbound-email",
+      "targetingKey": "agent-002",
+      "attributes": {
+        "region": "eu"
+      },
+      "expected": {
+        "value": {
+          "retries": 3,
+          "mode": "strict"
+        },
+        "variant": "cfg",
+        "reason": "SPLIT",
+        "version": 1
+      }
+    },
+    {
+      "name": "a rule that does not match leaves the numeric default",
+      "flag": "pii-outbound-email",
+      "targetingKey": "agent-002",
+      "attributes": {
+        "region": "us"
+      },
+      "expected": {
+        "value": 5,
+        "variant": "low",
+        "reason": "DEFAULT",
+        "version": 1
+      }
+    },
+    {
+      "name": "rules are tried in order",
+      "flag": "ordered",
+      "targetingKey": "u1",
+      "attributes": {
+        "x": "1"
+      },
+      "expected": {
+        "value": "A",
+        "variant": "a",
+        "reason": "TARGETING_MATCH",
+        "version": 1
+      }
+    },
+    {
+      "name": "when and percent together: both must hold",
+      "flag": "a",
+      "targetingKey": "bc",
+      "attributes": {
+        "team": "support"
+      },
+      "expected": {
+        "value": true,
+        "variant": "on",
+        "reason": "SPLIT",
+        "version": 1
+      }
+    },
+    {
+      "name": "when and percent together: when fails",
+      "flag": "a",
+      "targetingKey": "bc",
+      "attributes": {
+        "team": "sales"
+      },
+      "expected": {
+        "value": false,
+        "variant": "off",
+        "reason": "DEFAULT",
+        "version": 1
+      }
+    },
+    {
+      "name": "an unknown flag is an error",
+      "flag": "missing",
+      "targetingKey": "u1",
+      "attributes": {},
+      "expected": {
+        "errorCode": "FLAG_NOT_FOUND",
+        "reason": "ERROR"
+      }
+    },
+    {
+      "name": "a guardrail that is not a flag is not found",
+      "flag": "not-a-flag",
+      "targetingKey": "u1",
+      "attributes": {},
+      "expected": {
+        "errorCode": "FLAG_NOT_FOUND",
+        "reason": "ERROR"
+      }
+    },
+    {
+      "name": "a flag in a rollout: bucket 752 is in the first 50 percent and sees the new version",
+      "flag": "rolling-flag",
+      "targetingKey": "u3",
+      "attributes": {},
+      "expected": {
+        "value": true,
+        "variant": "on",
+        "reason": "STATIC",
+        "version": 2
+      }
+    },
+    {
+      "name": "a flag in a rollout: bucket 5259 is outside and sees the old version",
+      "flag": "rolling-flag",
+      "targetingKey": "u1",
+      "attributes": {},
+      "expected": {
+        "value": false,
+        "variant": "off",
+        "reason": "STATIC",
+        "version": 1
+      }
+    }
+  ]
+}

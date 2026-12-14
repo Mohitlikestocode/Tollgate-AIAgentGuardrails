@@ -177,9 +177,12 @@ func (c *Client) install(s *compiler.Signed, fromCache bool) error {
 	if b.KeyID != c.keyID {
 		return fmt.Errorf("bundle was signed by key %q, but this SDK pins %q", b.KeyID, c.keyID)
 	}
-	c.current.Store(b)
+	// Save before the new version is visible, so that a restart never has less than what Version() reported.
 	if !fromCache {
 		c.saveCache(s)
+	}
+	c.current.Store(b)
+	if !fromCache {
 		if c.opts.OnUpdate != nil {
 			c.opts.OnUpdate(b.Version)
 		}

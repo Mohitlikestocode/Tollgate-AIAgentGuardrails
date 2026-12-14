@@ -29,8 +29,9 @@ Numbers appear only when they come from a file in [`bench/results/`](bench/resul
 
 The hosted demo, login with roles (Lite mode uses one admin token), the checks that need data Tollgate does not collect yet
 (task success, wrongly blocked calls, errors: a gate on those stays "waiting" and never passes), replaying a rule on past
-calls before a rollout, incidents, the prompt-injection classifier, Change Insights, Scale mode (Kafka, ClickHouse), the
-C# and Python SDKs, and anything hosted. See [`SPEC.md`](SPEC.md) for the plan.
+calls before a rollout, detection of slow-call incidents, any test on real attack data or real incidents, a real cluster
+install of the Helm chart, the Python SDK, tool call checks in the C# SDK (it reads flags only), and anything hosted.
+See [`SPEC.md`](SPEC.md) for the plan.
 
 ## Try it
 
@@ -76,7 +77,7 @@ production deployment.
 | Path | What |
 |---|---|
 | `services/` | `policy-api` (C#); `compiler`, `relay`, `gateway`, `evaluator`, `toolbox` (Go); stubs for the rest |
-| `sdks/go/` | Go SDK. `sdks/dotnet` and `sdks/python` are stubs |
+| `sdks/go/` | Go SDK. `sdks/dotnet` reads feature flags from signed bundles. `sdks/python` is a stub |
 | `cli/` | The `tg` command |
 | `proto/` | `tollgate.v1` gRPC definitions (stubs until the services move to gRPC) |
 | `web/` | The console and website (Vite, React). It runs on mock data today |
@@ -84,7 +85,7 @@ production deployment.
 | `examples/` | Example rules and a scripted agent |
 | `e2e/` | The whole stack as real processes, plus the many-client propagation test |
 | `bench/results/` | Measurements, each with the machine and the limits of the run |
-| `docs/` | [Concepts](docs/concepts.md), [policy reference](docs/policy-reference.md), [gateway](docs/gateway.md), [Go SDK](docs/sdk-go.md), and one decision record per design choice in [`adr/`](docs/adr/) |
+| `docs/` | [Concepts](docs/concepts.md), [policy reference](docs/policy-reference.md), [gateway](docs/gateway.md), [Go SDK](docs/sdk-go.md), [.NET SDK](docs/sdk-dotnet.md), [flags over HTTP](docs/ofrep.md), and one decision record per design choice in [`adr/`](docs/adr/) |
 
 ## Develop
 

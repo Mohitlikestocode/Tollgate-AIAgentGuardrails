@@ -63,6 +63,9 @@ type Server struct {
 	mu    sync.Mutex
 	cache map[[32]byte]cached
 
+	// Decoded bundles for the OFREP endpoints, one per environment.
+	ofrep sync.Map
+
 	// Counters for /metrics. They only go up.
 	authFailures, decisionsAccepted, decisionsRejected, decisionBatchesFailed atomic.Int64
 }
@@ -94,6 +97,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /v1/stream", s.stream)
 	mux.HandleFunc("GET /v1/bundle", s.bundle)
 	mux.HandleFunc("POST /v1/decisions", s.decisions)
+	mux.HandleFunc("POST /ofrep/v1/evaluate/flags/{key}", s.ofrepFlag)
+	mux.HandleFunc("POST /ofrep/v1/evaluate/flags", s.ofrepAll)
 	return mux
 }
 
