@@ -92,6 +92,10 @@ Published images would remove most of it. The numbers and the limits of that sin
 The secrets in `.env` are random and only for your machine. The setup is for trying Tollgate on one computer. It is not a
 production deployment.
 
+## How it works
+
+Start with [the three diagrams](docs/architecture.md).
+
 ## With Microsoft tools
 
 - [An agent built with Microsoft Agent Framework](examples/agent-framework) calling tools through the gateway, with a
