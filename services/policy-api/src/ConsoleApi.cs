@@ -8,7 +8,7 @@ namespace Tollgate.PolicyApi;
 /// <summary>
 /// The routes the console calls (web/src/api/client.ts). Shapes follow web/src/lib/types.ts exactly, so the console needs no change.
 /// Environments are named by dev, staging or prod and cover every project. Where there is no data source yet the answer says so honestly:
-/// no incidents (Phase 5), one admin member (login is Phase 2b), and a preview that cannot replay traffic because calls are not stored.
+/// only the built-in admin in the member list (people live in the sign-in service), and a preview that cannot replay traffic because calls are not stored.
 /// </summary>
 public static class ConsoleApi
 {
@@ -194,21 +194,26 @@ public static class ConsoleApi
             var env = b["env"]?.GetValue<string>() ?? throw new UserError("INVALID_REQUEST", "env is required.");
             var steps = (b["steps"] as JsonArray)?.Select(n => n!.ToString()).ToList();
 
+            ctx.RequireApproverInProd(env);
+
             return await Write.Once(ctx, db, raw, async conn =>
             {
                 // The start runs in the same transaction as the idempotency record, so they commit together.
-                var r = await engine.StartAsync(conn, Db.DefaultTenant, key, version, steps, env, "admin", ct);
+                var r = await engine.StartAsync(conn, Db.DefaultTenant, key, version, steps, env, ctx.Caller().Name, ct);
                 return (201, JsonSerializer.Serialize(await Dto(engine, r, ct), Web));
             }, ct);
         });
 
         // POST /v1/rollouts/{id}:pause  :resume  :rollback  :promote
-        v1.MapPost("/rollouts/{idAction}", async (string idAction, RolloutEngine engine, CancellationToken ct) =>
+        v1.MapPost("/rollouts/{idAction}", async (string idAction, HttpContext ctx, RolloutEngine engine, CancellationToken ct) =>
         {
             var colon = idAction.LastIndexOf(':');
             if (colon < 0) throw new UserError("NOT_FOUND", "Use /v1/rollouts/{id}:pause, :resume, :rollback or :promote.", 404);
             var id = ParseId(idAction[..colon]);
-            var actor = "admin"; // TODO(phase-2b): the signed-in person
+            var actor = ctx.Caller().Name;
+            // Stopping a change is safe for any editor. Moving it on in production needs an approver.
+            if (idAction[(colon + 1)..] is "promote" or "resume")
+                ctx.RequireApproverInProd((await engine.GetAsync(Db.DefaultTenant, id, ct) ?? throw new UserError("NOT_FOUND", "There is no such rollout.", 404)).Environment);
             var r = idAction[(colon + 1)..] switch
             {
                 "pause" => await engine.PauseAsync(Db.DefaultTenant, id, actor, ct),
@@ -290,7 +295,7 @@ public static class ConsoleApi
                 decisions24h = o.Decisions24h, blocked24h = o.Blocked24h, heldForApproval = o.HeldForApproval,
                 agentsConnected = o.AgentsConnected, agentsTotal = o.AgentsTotal,
                 decisionsSeries = o.DecisionsSeries, blockedSeries = o.BlockedSeries,
-                user = new { name = "Admin", role = "admin" }, workspace = "default",
+                user = new { name = ctx.Caller().Name, role = ctx.Caller().Role.ToString().ToLowerInvariant() }, workspace = "default",
             });
         });
 
@@ -357,7 +362,7 @@ public static class ConsoleApi
             var name = b["name"]?.GetValue<string>() ?? throw new UserError("INVALID_REQUEST", "name is required.");
             var project = b["project"]?.GetValue<string>() ?? await store.OnlyProjectAsync(Db.DefaultTenant, ct)
                 ?? throw new UserError("INVALID_REQUEST", "There is more than one project. Add \"project\" to say which.");
-            var made = await keys.CreateAsync(Db.DefaultTenant, project, env, name, "admin", ct);
+            var made = await keys.CreateAsync(Db.DefaultTenant, project, env, name, ctx.Caller().Name, ct);
             ctx.Response.Headers.CacheControl = "no-store";
             return Results.Json(new
             {
@@ -366,7 +371,7 @@ public static class ConsoleApi
             }, Web, statusCode: 201);
         });
 
-        // Lite mode has one admin and no login. TODO(phase-2b): OIDC, members and roles.
+        // People and their roles live in the sign-in service (ADR 0020), so only the built-in admin is listed here.
         v1.MapGet("/members", () => Results.Ok(new { items = new[] { new { id = "admin", name = "Admin", email = "", role = "admin" } } }));
 
         v1.MapGet("/audit", async (ConsoleStore store, CancellationToken ct) =>

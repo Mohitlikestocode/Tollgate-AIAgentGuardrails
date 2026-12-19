@@ -7,3 +7,5 @@ bench/results
 tollgate-handoff.zip
 *.pem
 .env
+**/.terraform
+deploy/compose/gateway

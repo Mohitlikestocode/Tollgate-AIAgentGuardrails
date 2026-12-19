@@ -24,7 +24,7 @@ var connString = builder.Configuration["TG_DATABASE_URL"]
 var adminToken = builder.Configuration["TG_ADMIN_TOKEN"];
 // An empty token would let every request in, because a missing header also hashes to "".
 if (string.IsNullOrWhiteSpace(adminToken) || adminToken.Length < 32)
-    throw new InvalidOperationException("Set TG_ADMIN_TOKEN to a secret of at least 32 characters. Lite mode uses one admin token until login arrives in Phase 2.");
+    throw new InvalidOperationException("Set TG_ADMIN_TOKEN to a secret of at least 32 characters.");
 var compilerUrl = builder.Configuration["TG_COMPILER_URL"]
     ?? throw new InvalidOperationException("Set TG_COMPILER_URL, for example http://127.0.0.1:8081.");
 // The compiler signs whatever it is asked to, so it only talks to callers that hold this token.
@@ -43,6 +43,7 @@ builder.Services.AddHttpClient<ICompiler, HttpCompiler>(c =>
     c.Timeout = TimeSpan.FromSeconds(10);
     c.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", compilerToken);
 });
+var oidc = builder.AddOidc();
 builder.Services.AddSingleton<PolicyStore>();
 // The rollout watch stream takes the token in the URL, so the line that logs each request's URL must not be written.
 builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.Warning);
@@ -126,20 +127,16 @@ app.MapGet("/healthz", () => Results.Ok(new { status = "ok" }));
 
 var v1 = app.MapGroup("/v1");
 
-// Lite mode auth: one bearer token. TODO(phase-2): OIDC and roles behind IAuthorizer (ADR 0008).
+// Sign-in and roles (ADR 0020). The check runs before every /v1 handler.
 v1.AddEndpointFilter(async (inv, next) =>
 {
-    var header = inv.HttpContext.Request.Headers.Authorization.ToString();
-    const string prefix = "Bearer ";
-    var given = header.StartsWith(prefix, StringComparison.Ordinal) ? header[prefix.Length..] : "";
-    // A browser's EventSource cannot set headers, so the rollout watch stream also accepts the token as access_token.
-    // It is read only for that one kind of route, because a token in a URL can end up in logs.
-    var path = inv.HttpContext.Request.Path.Value ?? "";
-    if (given.Length == 0 && path.EndsWith("/watch", StringComparison.Ordinal))
-        given = inv.HttpContext.Request.Query["access_token"].ToString();
-    var ok = CryptographicOperations.FixedTimeEquals(
-        SHA256.HashData(Encoding.UTF8.GetBytes(given)), SHA256.HashData(Encoding.UTF8.GetBytes(adminToken)));
-    return ok ? await next(inv) : Error(inv.HttpContext, 401, "UNAUTHENTICATED", "Send your admin token as 'Authorization: Bearer <token>'.");
+    var ctx = inv.HttpContext;
+    var caller = await Auth.IdentifyAsync(ctx, adminToken, oidc);
+    if (caller is null) return Error(ctx, 401, "UNAUTHENTICATED", "Send your token as 'Authorization: Bearer <token>'.");
+    var needed = Auth.Needed(ctx.Request.Method, ctx.Request.Path.Value ?? "");
+    if (caller.Role < needed) return Error(ctx, 403, "FORBIDDEN", $"This needs the {needed.ToString().ToLowerInvariant()} role.");
+    Auth.Set(ctx, caller);
+    return await next(inv);
 });
 
 v1.MapConsoleApi();
@@ -161,8 +158,7 @@ v1.MapPost("/policies", async (HttpContext ctx, PolicyStore store, Db db, Cancel
     var web = new JsonSerializerOptions(JsonSerializerDefaults.Web);
     return await WriteOnce(ctx, db, raw, async conn =>
     {
-        // TODO(phase-2): the author is the signed-in user once login exists.
-        var version = await PolicyStore.CreateVersionAsync(conn, Db.DefaultTenant, spec, check, "admin", ct);
+        var version = await PolicyStore.CreateVersionAsync(conn, Db.DefaultTenant, spec, check, ctx.Caller().Name, ct);
         return (version.Created ? 201 : 200, JsonSerializer.Serialize(version, web));
     }, ct);
 });
@@ -188,9 +184,11 @@ v1.MapPost("/projects/{project}/environments/{env}/publish", async (string proje
     }
     if ((req.Enforce ?? []).Concat(req.Unenforce ?? []).Any(k => k is null))
         throw new UserError("INVALID_REQUEST", "Rule keys cannot be null.");
+    // Publishing changes what an environment runs, so production needs an approver.
+    ctx.RequireApproverInProd(env);
     // The idempotency hash covers the meaning of the request, not its spelling: an empty body, {} and { } are the same.
     var normalised = JsonSerializer.Serialize(new { enforce = (req.Enforce ?? []).Distinct().Order().ToArray(), unenforce = (req.Unenforce ?? []).Distinct().Order().ToArray() });
-    return await WriteOnce(ctx, db, normalised, conn => publisher.PublishAsync(conn, Db.DefaultTenant, project, env, req, "admin", ct), ct);
+    return await WriteOnce(ctx, db, normalised, conn => publisher.PublishAsync(conn, Db.DefaultTenant, project, env, req, ctx.Caller().Name, ct), ct);
 });
 
 // The newest signed bundle, in the shape clients verify: bundle (base64), hash, signature.
@@ -209,7 +207,7 @@ v1.MapPost("/projects/{project}/environments/{env}/keys", async (string project,
     try { name = JsonDocument.Parse(raw).RootElement.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String ? n.GetString() : null; }
     catch (JsonException) { name = null; }
     if (name is null) throw new UserError("INVALID_REQUEST", "Send a JSON body like {\"name\": \"checkout-gateway\"}.");
-    var created = await keys.CreateAsync(Db.DefaultTenant, project, env, name, "admin", ct);
+    var created = await keys.CreateAsync(Db.DefaultTenant, project, env, name, ctx.Caller().Name, ct);
     ctx.Response.Headers.CacheControl = "no-store";
     return Results.Json(created, new JsonSerializerOptions(JsonSerializerDefaults.Web), statusCode: 201);
 });
@@ -218,7 +216,7 @@ v1.MapGet("/projects/{project}/environments/{env}/keys", async (string project, 
     Results.Ok(new { items = await keys.ListAsync(Db.DefaultTenant, project, env, ct) }));
 
 v1.MapPost("/keys/{id:guid}/revoke", async (Guid id, HttpContext ctx, KeyStore keys, CancellationToken ct) =>
-    await keys.RevokeAsync(Db.DefaultTenant, id, "admin", ct)
+    await keys.RevokeAsync(Db.DefaultTenant, id, ctx.Caller().Name, ct)
         ? Results.NoContent()
         : Error(ctx, 404, "NOT_FOUND", "There is no such key."));
 

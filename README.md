@@ -28,10 +28,12 @@ Numbers appear only when they come from a file in [`bench/results/`](bench/resul
 - A prompt injection classifier (trained on synthetic data, so read the limits) blocks injected instructions in tool results, and new model versions roll out through Tollgate itself. See [docs/classifier.md](docs/classifier.md).
 - Change Insights opens an incident when blocking jumps and ranks the recent changes by how likely each is the cause (measured on simulated incidents only). See [docs/change-insights.md](docs/change-insights.md).
 - The console runs against the real API (`VITE_API_MODE=live`, sign in with the admin token).
+- The API accepts Microsoft Entra ID (OpenID Connect) sign-in with viewer, editor, approver and admin roles. Tested with
+  locally signed tokens, not yet against a real tenant. See [docs/entra-id.md](docs/entra-id.md).
 
 ## What does not exist yet
 
-The hosted demo, login with roles (Lite mode uses one admin token), the checks that need data Tollgate does not collect yet
+The hosted demo, a sign-in button in the console (it uses the admin token), the checks that need data Tollgate does not collect yet
 (task success, wrongly blocked calls, errors: a gate on those stays "waiting" and never passes), replaying a rule on past
 calls before a rollout (the list of changed calls comes from live traffic in the watched step, not from the past), detection of slow-call incidents, any test on real attack data or real incidents, a real cluster
 install of the Helm chart, the Python SDK, tool call checks in the C# SDK (it reads flags only), and anything hosted.
@@ -89,6 +91,13 @@ Published images would remove most of it. The numbers and the limits of that sin
 
 The secrets in `.env` are random and only for your machine. The setup is for trying Tollgate on one computer. It is not a
 production deployment.
+
+## With Microsoft tools
+
+- [An agent built with Microsoft Agent Framework](examples/agent-framework) calling tools through the gateway, with a
+  free local model.
+- [Entra ID sign-in and roles](docs/entra-id.md) for the API, written in C#/.NET.
+- [Terraform for Azure](deploy/terraform), validated only. Tollgate has not been run on Azure.
 
 ## Layout
 

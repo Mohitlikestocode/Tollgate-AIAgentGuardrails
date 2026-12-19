@@ -82,6 +82,9 @@ services:
       TG_JUDGE_TOKEN: ${TG_JUDGE_TOKEN:?run make up, it creates .env}
       TG_DATABASE_URL: Host=postgres;Port=5432;Database=${POSTGRES_DB:-tollgate};Username=tollgate_app;Password=${TG_APP_PASSWORD}
       TG_ADMIN_TOKEN: ${TG_ADMIN_TOKEN:?run make up, it creates .env}
+      # Sign-in with Microsoft Entra ID or another OpenID Connect provider (docs/entra-id.md). Empty means off.
+      TG_OIDC_AUTHORITY: ${TG_OIDC_AUTHORITY:-}
+      TG_OIDC_AUDIENCE: ${TG_OIDC_AUDIENCE:-}
       TG_COMPILER_URL: http://compiler:8081
       TG_COMPILER_TOKEN: ${TG_COMPILER_TOKEN}
     ports:
