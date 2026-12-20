@@ -1,59 +1,86 @@
-# Tollgate
+<h1 align="center">Tollgate</h1>
 
-**See exactly which agent calls a rule change would break, then roll it out with automatic undo.**
+<p align="center"><b>Guardrails and safe releases for AI agents</b></p>
 
-Safe rollouts for AI agent guardrails. A rule change is watched first, then enforced on purpose, and every decision is
-written down. Tollgate sits between your agents and their tools (it speaks MCP), so one URL change guards an agent
-with no code change.
+<p align="center">
+See which agent calls a rule change would break, roll it out in stages, and undo it automatically.
+</p>
 
-**Status: Phase 2 of 7 (safe rollouts), core built.** What works today is listed below. What does not exist yet is listed under it.
-Numbers appear only when they come from a file in [`bench/results/`](bench/results/).
+<p align="center">
+<code>Go</code> · <code>C# / .NET 10</code> · <code>Python</code> · <code>React + TypeScript</code> · <code>PostgreSQL</code> · <code>Kafka API</code> · <code>MCP</code> · <code>Microsoft Entra ID</code> · <code>Docker</code> · <code>Helm</code> · <code>Terraform</code>
+</p>
 
-## What works today
+<p align="center"><img src="docs/images/landing.jpg" alt="The Tollgate landing page" width="900"></p>
 
-- Rules are versioned and immutable. `tg policy apply` checks and stores them. Changing a rule makes a new version.
-- A new environment enforces nothing. Every rule is only watched, and `tg publish -enforce` turns a rule on.
-- The gateway (an MCP proxy) checks every tool call, redacts or blocks personal data and secrets in the arguments and in
-  the tool's answer, enforces tool permissions written in Cedar, and refuses calls that two parsers could read differently.
-- Bundles are signed. The relay pushes the newest one to every gateway and SDK, which verify it before use and keep working
-  from a disk copy if the relay goes away.
-- Every check is written to a decision log that holds no call content. `tg tail` shows it live.
-- While a new version is watched, `tg rollout impact` and the console list which calls it would decide differently. An automatic rollback records the totals.
-- The judge was measured on made-up traffic, including where it cannot decide. See [docs/judge.md](docs/judge.md).
-- A rule version can be rolled out in steps (`tg rollout start`). Agents are split into 10,000 fixed buckets, so 1% is
-  the same agents each time. A separate statistical judge compares the new version with the old one at each step. A step
-  that passes moves on by itself. A step that fails is rolled back by itself. A test in `e2e/` starts the whole stack
-  and check that a too-strict rule is stopped at the 5% step with no person acting.
-- Scale mode (`make up-scale`) adds a decision queue, a history store and a shared key cache. See [docs/scale.md](docs/scale.md).
-- A prompt injection classifier (trained on synthetic data, so read the limits) blocks injected instructions in tool results, and new model versions roll out through Tollgate itself. See [docs/classifier.md](docs/classifier.md).
-- Change Insights opens an incident when blocking jumps and ranks the recent changes by how likely each is the cause (measured on simulated incidents only). See [docs/change-insights.md](docs/change-insights.md).
-- The console runs against the real API (`VITE_API_MODE=live`, sign in with the admin token).
-- The API accepts Microsoft Entra ID (OpenID Connect) sign-in with viewer, editor, approver and admin roles. Tested with
-  locally signed tokens, not yet against a real tenant. See [docs/entra-id.md](docs/entra-id.md).
+## The problem
 
-## What does not exist yet
+AI agents now send emails, move money and query databases. Teams protect them with rules. But a rule change that is a
+little too strict silently breaks agents, and one that is too loose lets damage through.
 
-The hosted demo, a sign-in button in the console (it uses the admin token), the checks that need data Tollgate does not collect yet
-(task success, wrongly blocked calls, errors: a gate on those stays "waiting" and never passes), replaying a rule on past
-calls before a rollout (the list of changed calls comes from live traffic in the watched step, not from the past), detection of slow-call incidents, any test on real attack data or real incidents, a real cluster
-install of the Helm chart, the Python SDK, tool call checks in the C# SDK (it reads flags only), and anything hosted.
-See [`SPEC.md`](SPEC.md) for the plan.
+**Tollgate sits between your agents and their tools** (it speaks MCP, so an agent only changes one URL), and it treats a
+rule change like a software release: watched first, rolled out in steps, and undone if it does harm.
+
+## What you get
+
+| | |
+|---|---|
+| **Guardrails** | Tool permissions (Cedar), budgets, redaction of personal data and secrets, prompt injection screening |
+| **Safe releases** | Watch only, then staged rollout, statistical checks and automatic rollback |
+| **Impact report** | Which calls a change would decide differently, before it blocks anyone |
+| **Cause ranking** | When blocking jumps, ranks which recent change most likely caused it |
+| **Identity** | Viewer, editor, approver and admin roles with Microsoft Entra ID (OpenID Connect) |
+
+## A tour
+
+The screenshots show the built-in demo, which runs on example data.
+
+### Home: what is rolling out and what needs a look
+
+<img src="docs/images/console-home.png" alt="Console home with decision counts, running rollouts and recent activity" width="900">
+
+### A rollout: how far it has gone, and the checks before each step
+
+<img src="docs/images/console-rollout.png" alt="A rollout on a quarter of agents with its health checks" width="900">
+
+<sub>Example data. Today the real checks cover blocked calls and slower checks. "Wrongly blocked" and "errors" have no data source yet, so they wait.</sub>
+
+### Rules: every rule is versioned
+
+<img src="docs/images/console-rules.png" alt="List of rules with their live versions and how often they fired" width="900">
+
+### Insights: which change caused the problem
+
+<img src="docs/images/console-insights.png" alt="An incident with its most likely cause" width="900">
+
+## Architecture
+
+<img src="docs/diagrams/1-architecture.png" alt="Architecture: people, control plane, gateway next to the agents, and optional scale mode" width="900">
+
+The control plane decides what the rules are. The gateway enforces them next to your agents, and keeps working from its
+own copy if the control plane is down.
+
+### One tool call
+
+<img src="docs/diagrams/2-one-tool-call.png" alt="The checks a tool call passes through" width="900">
+
+### Changing a rule safely
+
+<img src="docs/diagrams/3-safe-rollout.png" alt="Rollout steps with automatic rollback and pause" width="900">
+
+[Read the walkthrough](docs/architecture.md).
 
 ## Try it
 
-You need Docker and `make`. On Windows use Git Bash or WSL. With Go installed, the demo scripts use it; without it they
-run the tools in containers. The commands in the longer tour below use Go.
-
-The shortest version, a mistaken rule change that is caught and undone before it blocks anyone:
+You need Docker and `make`. On Windows use WSL.
 
 ```
-make up
-make demo
-make demo-rollback
+make up             # start everything
+make demo           # load example rules and start the gateway
+make demo-rollback  # a bad rule change is caught and undone before it blocks anyone
 ```
 
-It tightens a refund limit from 5000 to 50, lets scripted agents keep working while the new rule is only watched,
-waits for the controller to roll the change back, and lists the calls it would have broken. See [docs/demo.md](docs/demo.md).
+The demo tightens a refund limit from 5000 to 50, lets scripted agents keep working while the new rule is only watched,
+waits for the rollback, and lists the calls it would have broken. See [docs/demo.md](docs/demo.md).
 
 The longer tour:
 
@@ -92,16 +119,29 @@ Published images would remove most of it. The numbers and the limits of that sin
 The secrets in `.env` are random and only for your machine. The setup is for trying Tollgate on one computer. It is not a
 production deployment.
 
-## How it works
-
-Start with [the three diagrams](docs/architecture.md).
-
 ## With Microsoft tools
 
 - [An agent built with Microsoft Agent Framework](examples/agent-framework) calling tools through the gateway, with a
   free local model.
 - [Entra ID sign-in and roles](docs/entra-id.md) for the API, written in C#/.NET.
-- [Terraform for Azure](deploy/terraform), validated only. Tollgate has not been run on Azure.
+- [Terraform for Azure Container Apps and PostgreSQL](deploy/terraform).
+
+## Status and limits
+
+Tollgate runs locally with Docker. It is not hosted and has no production users.
+
+- The Azure Terraform is validated, not applied. The Helm chart is render-checked, not installed on a cluster.
+- Entra ID sign-in is tested with test tokens, not against a real tenant.
+- The injection classifier is trained on synthetic data, and cause ranking is measured on simulated incidents.
+  See [docs/classifier.md](docs/classifier.md) and [docs/change-insights.md](docs/change-insights.md).
+- When only a few agents are affected, the rollout judge often cannot decide and pauses. See [docs/judge.md](docs/judge.md).
+- The console signs in with an admin token. There is no Microsoft sign-in button yet.
+
+## Measured
+
+One run on one Windows machine, with every service on it: 10,000 SDK clients, each verifying the signature, all held a
+newly published rule bundle within 226 ms. It is not a benchmark of a real deployment. Details are in
+[`bench/results/`](bench/results/).
 
 ## Layout
 
@@ -111,8 +151,8 @@ Start with [the three diagrams](docs/architecture.md).
 | `sdks/go/` | Go SDK. `sdks/dotnet` reads feature flags from signed bundles. `sdks/python` is a stub |
 | `cli/` | The `tg` command |
 | `proto/` | `tollgate.v1` gRPC definitions (stubs until the services move to gRPC) |
-| `web/` | The console and website (Vite, React). It runs on mock data today |
-| `deploy/` | Docker Compose, Dockerfiles. Helm, Argo CD and Terraform arrive in Phase 3 |
+| `web/` | The console and website (Vite, React). Demo pages use example data; the console can use the real API |
+| `deploy/` | Docker Compose, Dockerfiles. Helm chart, Argo CD files and Azure Terraform |
 | `examples/` | Example rules and a scripted agent |
 | `e2e/` | The whole stack as real processes, plus the many-client propagation test |
 | `bench/results/` | Measurements, each with the machine and the limits of the run |
