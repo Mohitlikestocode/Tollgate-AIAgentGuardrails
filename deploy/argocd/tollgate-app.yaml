@@ -9,7 +9,7 @@ metadata:
 spec:
   project: default
   source:
-    repoURL: https://github.com/[YOUR-ORG]/tollgate
+    repoURL: https://github.com/Mohitlikestocode/Tollgate-AIAgentGuardrails
     targetRevision: main
     path: deploy/helm/tollgate
     helm:

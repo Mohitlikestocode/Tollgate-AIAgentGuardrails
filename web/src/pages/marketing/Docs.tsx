@@ -1,8 +1,8 @@
 import { useState } from 'react';
 import { Headline, Eyebrow } from '../../components/marketing/Headline';
 const SECTIONS = [
-  { id: 'quickstart', t: 'Quickstart', body: <><p>Start Tollgate and your first rollout in two minutes.</p><pre className="code mono">{`git clone https://github.com/[YOUR-ORG]/tollgate
-cd tollgate && docker compose up`}</pre><p>Open the console, point your agent at the gateway, and every rule starts in test-quietly mode.</p></> },
+  { id: 'quickstart', t: 'Quickstart', body: <><p>Start Tollgate and your first rollout in two minutes.</p><pre className="code mono">{`git clone https://github.com/Mohitlikestocode/Tollgate-AIAgentGuardrails
+cd Tollgate-AIAgentGuardrails && docker compose up`}</pre><p>Open the console, point your agent at the gateway, and every rule starts in test-quietly mode.</p></> },
   { id: 'concepts', t: 'Concepts', body: <><p><b>Test quietly (shadow).</b> The new rule runs next to the old one. Only the old one can block.</p><p><b>Rollout steps.</b> 1%, 5%, 25% then 100% of agents. A step moves forward only when its checks pass.</p><p><b>Checks (gates).</b> Limits on wrongly blocked requests, extra blocks, slowdown and errors. "Not enough data" never counts as a pass.</p><p><b>Undo (rollback).</b> The previous signed version goes back to every gateway.</p></> },
   { id: 'rules', t: 'Writing a rule', body: <><pre className="code mono">{`apiVersion: tollgate/v1
 kind: Guardrail

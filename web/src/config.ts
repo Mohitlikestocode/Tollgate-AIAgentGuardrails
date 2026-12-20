@@ -3,8 +3,8 @@ export type ApiMode = 'mock' | 'live';
 export const config = {
   apiMode: (import.meta.env.VITE_API_MODE ?? 'mock') as ApiMode,
   apiUrl: (import.meta.env.VITE_API_URL ?? '') as string,
-  /** Replace with the real repo URL before launch. */
-  githubUrl: 'https://github.com/[YOUR-ORG]/tollgate',
+  /** The public repository. */
+  githubUrl: 'https://github.com/Mohitlikestocode/Tollgate-AIAgentGuardrails',
   docsUrl: '/docs',
   /** Pages that are open at launch. Everything else renders the "Coming soon" page with the early-access toggle.
       See SITE.md. Flip a flag to true to open a page. */

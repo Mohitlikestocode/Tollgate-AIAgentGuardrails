@@ -31,7 +31,7 @@ src/components/   ui (Button, Pill, Card, Dialog, Tabs, toasts), tollgate (Cohor
 src/layouts/      MarketingLayout (fixed nav + footer band), ConsoleLayout (sidebar, env switcher, cmdk, theme)
 src/pages/        marketing/, console/
 src/styles/       tokens.css (colors, light + dark), base.css, marketing.css, app.css
-src/config.ts     feature flags, GitHub URL (replace [YOUR-ORG] before launch)
+src/config.ts     feature flags, GitHub URL
 ```
 
 ## Licenses

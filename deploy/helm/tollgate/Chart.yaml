@@ -4,4 +4,4 @@ description: Tollgate control plane. Rolls out AI agent guardrail changes safely
 type: application
 version: 0.3.0
 appVersion: "0.3.0"
-home: https://github.com/[YOUR-ORG]/tollgate
+home: https://github.com/Mohitlikestocode/Tollgate-AIAgentGuardrails
