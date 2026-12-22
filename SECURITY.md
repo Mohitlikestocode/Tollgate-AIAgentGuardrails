@@ -17,7 +17,11 @@ a week. This is a small project and that is a best effort, not a promise with a 
 
 ## What it does not do yet
 
-- There is no real login. The console signs in with the admin token. Roles are not enforced (`TODO(phase-2b)`).
+- Microsoft Entra ID sign-in is implemented (OAuth 2.0 authorization code with PKCE in the browser, JWT validation in
+  the API with role mapping to Viewer, Editor, Approver and Admin) and tested with tokens signed in the test suite.
+  It has not been run against a real Entra tenant. The admin-token fallback is still accepted and should be turned
+  off in any hosted deployment. See [`docs/entra-id.md`](docs/entra-id.md) and
+  [`docs/adr/0020-sign-in-and-roles.md`](docs/adr/0020-sign-in-and-roles.md).
 - The classifier and the ranker were trained on synthetic and simulated data. They are layers, not guarantees. See
   `docs/classifier.md` and `docs/change-insights.md`.
 - The Helm chart has been render-checked but not installed on a cluster.
