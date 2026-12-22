@@ -109,7 +109,8 @@ production deployment.
 <img src="docs/images/login-v2.png" alt="Sign-in page with Continue with Microsoft" width="900">
 
 - [An agent built with Microsoft Agent Framework](examples/agent-framework), calling tools through the gateway over
-  MCP with a free local model.
+  MCP with a free local model. A captured run against the Docker stack is in
+  [`bench/results/agent-framework.txt`](bench/results/agent-framework.txt): a $9000 refund is blocked as PERMISSION_DENIED.
 - [Microsoft Entra ID sign-in](docs/entra-id.md) for the console (OAuth 2.0 authorization code with PKCE in the
   browser) and the API (JWT validation in C#/.NET), with Viewer, Editor, Approver and Admin roles.
 - [Terraform for Azure Container Apps and PostgreSQL](deploy/terraform), validated. No resources are applied.

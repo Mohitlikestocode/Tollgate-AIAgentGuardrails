@@ -32,3 +32,9 @@ a shared secret (`TollgateIdentity.cs`). A blocked call comes back as an MCP err
 the customer. No tool or prompt has to change.
 
 The shared secret lets its holder claim to be any agent. That is fine for a demo and not enough for production.
+
+## Captured run
+
+A real run against this repo's Docker stack is in [`bench/results/agent-framework.txt`](../../bench/results/agent-framework.txt).
+A $100 refund goes through. A $9000 refund is blocked by Tollgate as `PERMISSION_DENIED` because the `refund-limit`
+rule caps unapproved refunds at 5000.

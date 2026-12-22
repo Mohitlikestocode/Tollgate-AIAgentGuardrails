@@ -1,0 +1,30 @@
+Microsoft Agent Framework through Tollgate — captured run
+
+Machine: Windows 11 Home (26300), Docker Engine in WSL 2, policy-api .NET 10, gateway and toolbox from the compose
+stack, agent in .NET 10 inside a `mcr.microsoft.com/dotnet/sdk:10.0` container with --network host.
+Date: 2026-12-22
+Command: dotnet run --project examples/agent-framework -- --no-model
+
+What this proves: a .NET agent built with Microsoft Agent Framework (`Microsoft.Agents.AI`) connects to its tools
+through Tollgate over MCP, lists the tool catalogue through the gateway, and sees a block as a normal MCP error
+with the reason. The refund-limit rule in `support/prod` is set to "up to 5000" and enforced, so the $100 refund
+goes through and the $9000 refund is denied.
+
+The --no-model flag makes the sample issue three scripted calls instead of letting a local Ollama model pick them.
+Everything else — the transport, headers, gateway, rule evaluation, decision log — is the same path a real agent
+would take.
+
+------------------------------------------------------------
+Connected through Tollgate. Tools: email.send, crm.refund, db.query, records.delete, web.fetch
+  crm.refund {"order_id":"A-100","amount":100}
+    -> Refunded 100 for order A-100.
+  crm.refund {"order_id":"A-101","amount":9000}
+    -> Request failed (remote): Blocked by Tollgate: PERMISSION_DENIED
+  db.query {"customer_id":"C-7"}
+    -> Customer C-7: name Asha Rao, email asha.rao@example.com, phone +91 98765 43210.
+------------------------------------------------------------
+
+Why this matters: putting an existing Microsoft Agent Framework agent behind Tollgate changed nothing in the agent
+code beyond the gateway URL and four signed headers (see `examples/agent-framework/TollgateIdentity.cs`). The agent
+never knows the rules changed under it. A blocked call comes back as an MCP error with the reason, which the model
+layer then explains to the user.
