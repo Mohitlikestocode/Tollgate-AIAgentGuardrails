@@ -156,3 +156,16 @@ a.card{display:block;transition:border-color .15s,transform .15s}a.card:hover{bo
 }
 @media (max-width:620px){.stat .tiny{display:none}.stat-v{font-size:24px}.stats,.stats-3{gap:10px}.page{overflow-x:clip}.hero-meta{display:grid;grid-template-columns:1fr 1fr}}
 @media (max-width:900px){.t-pol>[data-l]{display:flex;flex-direction:column;gap:2px}.t-pol>[data-l]::before{content:attr(data-l);font-family:var(--font-mono);font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--text-3)}.login-foot{margin-top:18px}}
+
+/* Change velocity */
+.velocity{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.vel-tile{display:flex;gap:14px;align-items:flex-start;padding:16px 18px;border-radius:12px;border:1px solid var(--line);background:var(--surface-2);transition:border-color .15s,background .15s}
+.vel-tile:hover{border-color:var(--text-3)}
+.vel-tile>div{display:flex;flex-direction:column;gap:3px;min-width:0}
+.vel-tile b{font-size:18px;letter-spacing:-.02em}
+.vel-tile span{font-size:13px;color:var(--text-3);line-height:1.45}
+.vel-tile svg{flex:none;margin-top:1px}
+.vel-good svg{color:var(--good)}.vel-good b{color:var(--good)}
+.vel-bad svg{color:var(--bad)}.vel-bad b{color:var(--bad)}
+.vel-live svg{color:var(--accent)}.vel-live b{color:var(--accent-ink)}
+@media (max-width:900px){.velocity{grid-template-columns:1fr}}

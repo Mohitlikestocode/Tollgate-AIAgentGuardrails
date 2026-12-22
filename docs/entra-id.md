@@ -38,6 +38,21 @@ export TG_TOKEN=$(az account get-access-token --resource <application-id> --quer
 go run ./cli/cmd/tg rollout list -env prod
 ```
 
+## Sign in from the console
+
+The browser sends the user to Entra ID and comes back with an access token for the API. It uses the authorization
+code flow with PKCE, so no secret is ever embedded in the page. Register a second application for the SPA, pass it
+the same roles, and build the site with:
+
+```
+VITE_OIDC_AUTHORITY=https://login.microsoftonline.com/<tenant-id>/v2.0
+VITE_OIDC_CLIENT_ID=<spa-application-id>
+VITE_OIDC_AUDIENCE=<api-application-id>
+```
+
+The redirect URI is the site's origin plus `/login`. The implementation is in
+[`web/src/lib/msal.ts`](../web/src/lib/msal.ts) and the sign-in page is [`web/src/pages/Login.tsx`](../web/src/pages/Login.tsx).
+
 ## Who may do what
 
 | Role | May |

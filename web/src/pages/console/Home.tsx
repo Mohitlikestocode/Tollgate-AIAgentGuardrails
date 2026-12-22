@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { AlertTriangle, ArrowRight, Check } from 'lucide-react';
+import { AlertTriangle, ArrowRight, CheckCircle2, Undo2, GitPullRequestArrow } from 'lucide-react';
 import { api } from '../../api';
 import { useAsync } from '../../api/hooks';
 import { useConsole, PageHead } from '../../layouts/ConsoleLayout';
@@ -19,6 +19,8 @@ export default function HomePage() {
   if (ov.error) return <ErrorState error={ov.error} retry={ov.reload} />;
   const o = ov.data;
   const active = (ro.data ?? []).filter(r => ['shadow', 'canary', 'paused'].includes(r.status));
+  const shipped = (ro.data ?? []).filter(r => r.status === 'completed');
+  const rolledBack = (ro.data ?? []).filter(r => r.status === 'rolled_back');
   const open = (inc.data ?? []).filter(i => i.status === 'open');
   const first = o?.user.name.split(' ')[0] ?? '';
   return (
@@ -34,7 +36,7 @@ export default function HomePage() {
           <StatTile label="Decisions, last 24 h" value={fmtNum(o.decisions24h)} series={o.decisionsSeries} delta="+6.2%" good hint="vs yesterday" />
           <StatTile label="Blocked share" value={`${((o.blocked24h / o.decisions24h) * 100).toFixed(1)}%`} series={o.blockedSeries} tone="live" delta="+1.4 pt" hint="vs yesterday" />
           <StatTile label="Waiting for a person" value={o.heldForApproval} delta={o.heldForApproval ? 'needs approval' : undefined} good={false} hint={o.heldForApproval ? undefined : 'nothing waiting'} />
-          <StatTile label="Agents connected" value={`${o.agentsConnected} of ${o.agentsTotal}`} hint="1 offline for 3 h" />
+          <StatTile label="Agents connected" value={`${o.agentsConnected} of ${o.agentsTotal}`} hint={o.agentsConnected < o.agentsTotal ? `${o.agentsTotal - o.agentsConnected} offline` : 'all live'} />
         </> : [0, 1, 2, 3].map(i => <div key={i} className="stat"><Skeleton h={14} w={90} /><Skeleton h={30} w={120} /></div>)}
       </div>
       <div className="grid-home">
@@ -57,10 +59,21 @@ export default function HomePage() {
           ))}</ul>
         </Section>
       </div>
-      <Section title="Getting started" aside={<span className="muted">3 of 4 done</span>}>
-        <ol className="todo">
-          {[['Connect your first agent', true], ['Write a rule', true], ['Run it quietly on real traffic', true], ['Roll it out to everyone', false]].map(([t, d]) => <li key={t as string} className={d ? 'done' : ''}><span>{d ? <Check size={13} /> : ''}</span>{t as string}</li>)}
-        </ol>
+      <Section title="Change velocity" aside={<span className="muted">Last 7 days</span>}>
+        <div className="velocity">
+          <div className="vel-tile vel-good">
+            <CheckCircle2 size={22} aria-hidden="true" />
+            <div><b>{shipped.length} shipped</b><span>Rule changes that passed every check and went live.</span></div>
+          </div>
+          <div className="vel-tile vel-bad">
+            <Undo2 size={22} aria-hidden="true" />
+            <div><b>{rolledBack.length} rolled back</b><span>Changes undone by the controller before they reached everyone.</span></div>
+          </div>
+          <div className="vel-tile vel-live">
+            <GitPullRequestArrow size={22} aria-hidden="true" />
+            <div><b>{active.length} in flight</b><span>Running under checks right now. The controller moves them forward.</span></div>
+          </div>
+        </div>
       </Section>
     </>
   );

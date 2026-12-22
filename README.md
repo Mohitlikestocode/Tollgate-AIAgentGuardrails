@@ -36,21 +36,21 @@ The screenshots show the built-in demo, which runs on example data.
 
 ### Home: what is rolling out and what needs a look
 
-<img src="docs/images/console-home.png" alt="Console home with decision counts, running rollouts and recent activity" width="900">
+<img src="docs/images/console-home-v2.png" alt="Console home with decision counts, running rollouts and recent activity" width="900">
 
 ### A rollout: how far it has gone, and the checks before each step
 
-<img src="docs/images/console-rollout.png" alt="A rollout on a quarter of agents with its health checks" width="900">
+<img src="docs/images/console-rollout-v2.png" alt="A rollout on a quarter of agents with its health checks" width="900">
 
 <sub>Example data. Today the real checks cover blocked calls and slower checks. "Wrongly blocked" and "errors" have no data source yet, so they wait.</sub>
 
 ### Rules: every rule is versioned
 
-<img src="docs/images/console-rules.png" alt="List of rules with their live versions and how often they fired" width="900">
+<img src="docs/images/console-rules-v2.png" alt="List of rules with their live versions and how often they fired" width="900">
 
 ### Insights: which change caused the problem
 
-<img src="docs/images/console-insights.png" alt="An incident with its most likely cause" width="900">
+<img src="docs/images/console-insights-v2.png" alt="An incident with its most likely cause" width="900">
 
 ## Architecture
 
@@ -121,9 +121,12 @@ production deployment.
 
 ## With Microsoft tools
 
+<img src="docs/images/login-v2.png" alt="Sign-in page with Continue with Microsoft" width="900">
+
+
 - [An agent built with Microsoft Agent Framework](examples/agent-framework) calling tools through the gateway, with a
   free local model.
-- [Entra ID sign-in and roles](docs/entra-id.md) for the API, written in C#/.NET.
+- [Microsoft Entra ID sign-in](docs/entra-id.md) for the console (PKCE in the browser) and the API (JWT in C#/.NET), with Viewer, Editor, Approver and Admin roles.
 - [Terraform for Azure Container Apps and PostgreSQL](deploy/terraform).
 
 ## Status and limits
