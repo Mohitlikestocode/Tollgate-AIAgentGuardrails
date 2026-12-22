@@ -143,7 +143,7 @@ Details are in [`bench/results/`](bench/results/). 100,000 connections is a desi
 | `examples/` | Example rules, a scripted agent, and a Microsoft Agent Framework agent |
 | `e2e/` | The whole stack as real processes, plus the many-client propagation test |
 | `bench/results/` | Measurements, each with the machine and the limits of the run |
-| `docs/` | [Why this exists](docs/why.md), [Microsoft tools](docs/microsoft.md), [concepts](docs/concepts.md), [policy reference](docs/policy-reference.md), [gateway](docs/gateway.md), [Go SDK](docs/sdk-go.md), [.NET SDK](docs/sdk-dotnet.md), [flags over HTTP](docs/ofrep.md), and one decision record per design choice in [`adr/`](docs/adr/) |
+| `docs/` | [Why this exists](docs/why.md), [Microsoft tools](docs/microsoft.md), [resume bullets](docs/resume-bullets.md), [concepts](docs/concepts.md), [policy reference](docs/policy-reference.md), [gateway](docs/gateway.md), [Go SDK](docs/sdk-go.md), [.NET SDK](docs/sdk-dotnet.md), [flags over HTTP](docs/ofrep.md), and one decision record per design choice in [`adr/`](docs/adr/) |
 
 ## Develop
 
