@@ -1,0 +1,45 @@
+Tollgate rollback demo — captured run
+
+Machine: Windows 11 Home (26300), Docker Engine in WSL 2, Postgres 17-alpine, policy-api .NET 10.
+Date: 2026-12-22
+Command: make demo && make demo-rollback
+
+The scenario: the refund rule in `support/prod` lets agents refund up to 5000. Someone pushes a tighter version
+(up to 50). The rollout starts in shadow mode. Twelve scripted agents run 96 ordinary refunds. None are blocked by
+the live rule, but the canary judge notices the shadow-mode disagreement is well over the gate and rolls the change
+back without anyone touching it.
+
+------------------------------------------------------------
+1. The rule today: support agents may refund up to 5000.
+
+2. Someone tightens it to 50 by mistake, and rolls it out. It starts watched only.
+
+3. 12 agents go on making ordinary refunds (96 calls).
+   Calls actually blocked: 0
+
+4. Nobody touches anything. The controller checks the watched decisions.
+   The controller rolled the change back, and wrote down why:
+   "At step shadow: 62.5 percentage points more calls would have been blocked than before, over the limit of 5
+   percentage points (96 calls on the new version, 96 on the old). While it was only watched, it decided 60 of 96
+   calls differently (60 newly blocked)."
+
+5. What the change would have broken:
+96 calls checked by both versions, 60 decided differently: 60 newly blocked, 0 newly allowed, 0 other.
+       8  support-bot-11  crm.refund  allowed -> blocked
+       8  support-bot-3   crm.refund  allowed -> blocked
+       8  support-bot-7   crm.refund  allowed -> blocked
+       4  support-bot-0   crm.refund  allowed -> blocked
+       4  support-bot-1   crm.refund  allowed -> blocked
+       4  support-bot-10  crm.refund  allowed -> blocked
+       4  support-bot-2   crm.refund  allowed -> blocked
+       4  support-bot-4   crm.refund  allowed -> blocked
+       4  support-bot-5   crm.refund  allowed -> blocked
+       4  support-bot-6   crm.refund  allowed -> blocked
+       4  support-bot-8   crm.refund  allowed -> blocked
+       4  support-bot-9   crm.refund  allowed -> blocked
+
+Done in 3 seconds. No agent was blocked, and the limit is still 5000.
+------------------------------------------------------------
+
+Why this matters: a rule change that would have broken 60 of 96 ordinary agent calls was caught while it was only
+watched, and was undone without any human acting. This is the core promise of the project in one run.

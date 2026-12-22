@@ -70,7 +70,7 @@ export default function Landing() {
         {/* WORKS WITH */}
         <section className="strip" aria-label="Works with">
           <span className="eyebrow-mono">Works with</span>
-          <ul>{['MCP servers', 'OpenFeature', 'Cedar permissions', 'OpenTelemetry', 'Kubernetes', 'Azure'].map(x => <li key={x}>{x}</li>)}</ul>
+          <ul>{['MCP servers', 'Microsoft Agent Framework', 'OpenFeature', 'Cedar permissions', 'OpenTelemetry', 'Kubernetes', 'Azure'].map(x => <li key={x}>{x}</li>)}</ul>
         </section>
 
         {/* PROBLEM */}
