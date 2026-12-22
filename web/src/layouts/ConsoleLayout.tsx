@@ -37,6 +37,12 @@ function Crumbs({ base }: { base: string }) {
 export function ConsoleLayout({ base, demo }: { base: string; demo: boolean }) {
   const nav = useNavigate();
   const loc = useLocation();
+  // Live mode needs a sign-in. Without a token every panel 401s and the whole page is a wall of "Bad Gateway", which
+  // is not the first impression we want. If the user lands on /app/* without one, send them to /login.
+  useEffect(() => {
+    if (demo) return;
+    try { if (!localStorage.getItem('tollgate.token')) nav('/login', { replace: true }); } catch { /* storage blocked */ }
+  }, [demo, nav]);
   const [env, setEnv] = useState<Env>('prod');
   const [theme, setTheme] = useState<'light' | 'dark'>(() => { try { return (localStorage.getItem('tg.theme') as 'light' | 'dark') ?? 'light'; } catch { return 'light'; } });
   const [cmd, setCmd] = useState(false);
