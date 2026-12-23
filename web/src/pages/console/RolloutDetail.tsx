@@ -69,16 +69,38 @@ export default function RolloutDetail() {
       <Chips value={tab} onChange={setTab} items={[{ id: 'overview', label: 'Overview' }, { id: 'disagree', label: 'Disagreements', count: nDis }, { id: 'history', label: 'History', count: ev.data?.length }]} />
 
       {tab === 'overview' && (
-        <div className="grid-2">
-          <Section title="Your agents" aside={<span className="mono muted">{fmtNum(r.agentsOnNew)} of {fmtNum(r.agentsTotal)} on the new rule</span>}>
-            <CohortField percent={r.status === 'rolled_back' ? 0 : r.status === 'completed' ? 100 : pct} shadow={r.status !== 'completed' && r.status !== 'rolled_back'} height={216} />
-            <FieldLegend />
-            {demo && <p className="note">Numbers move a little every few seconds in the demo.</p>}
-          </Section>
-          <Section title="Checks before each step" aside={<span className="muted">Only the controller moves a rollout forward</span>}>
-            <div className="gates">{r.gates.map(g => <GateRow key={g.metric} g={g} />)}</div>
-          </Section>
-        </div>
+        <>
+          <div className="grid-2">
+            <Section title="Your agents" aside={<span className="mono muted">{fmtNum(r.agentsOnNew)} of {fmtNum(r.agentsTotal)} on the new rule</span>}>
+              <CohortField percent={r.status === 'rolled_back' ? 0 : r.status === 'completed' ? 100 : pct} shadow={r.status !== 'completed' && r.status !== 'rolled_back'} height={216} />
+              <FieldLegend />
+              {demo && <p className="note">Numbers move a little every few seconds in the demo.</p>}
+            </Section>
+            <Section title="Checks before each step" aside={<span className="muted">Only the controller moves a rollout forward</span>}>
+              <div className="gates">{r.gates.map(g => <GateRow key={g.metric} g={g} />)}</div>
+            </Section>
+          </div>
+
+          {imp.data && imp.data.compared > 0 && (
+            <Section title="What the new rule would change" aside={<button className="link-s" onClick={() => setTab('disagree')}>See every call</button>}>
+              <p className="note imp-lede">Both versions judged the same {fmtNum(imp.data.compared)} calls. The old one decided; the new one only watched. This is the difference.</p>
+              <div className="imp-n">
+                <div><b>{fmtNum(imp.data.changed)}</b><span>decided differently</span></div>
+                <div><b className={imp.data.newlyBlocked ? 'bad' : ''}>{fmtNum(imp.data.newlyBlocked)}</b><span>would be newly blocked</span></div>
+                <div><b>{fmtNum(imp.data.newlyAllowed)}</b><span>would be newly allowed</span></div>
+                <div><b>{((imp.data.changed / imp.data.compared) * 100).toFixed(1)}%</b><span>of all calls affected</span></div>
+              </div>
+              <ul className="imp-g">{imp.data.groups.map(g => (
+                <li key={`${g.agent}-${g.tool}-${g.phase}`}>
+                  <span className="mono">{g.agent}</span>
+                  <span className="muted">calling</span><span className="mono">{g.tool}</span>
+                  <span className="imp-d">{g.oldDecision} <i>to</i> {g.newDecision}</span>
+                  <span className="mono muted imp-c">{fmtNum(g.calls)} calls</span>
+                </li>
+              ))}</ul>
+            </Section>
+          )}
+        </>
       )}
       {tab === 'disagree' && (
         <Section title="Where the new rule disagrees with the old one" aside={<span className="muted">{imp.data && imp.data.compared > 0 ? impactWords(imp.data) : 'Since this rollout started'}</span>} pad={false}>
