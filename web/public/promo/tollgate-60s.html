@@ -264,9 +264,10 @@ body.rec #help{display:none} body.rec #bar{display:none}
         <div class="node lit" style="--at:41.9s"><u>Go</u><b>compiler</b><span>Checks and signs it</span></div>
         <div class="node lit" style="--at:42.3s"><u>Go</u><b>relay</b><span>Pushes to every gateway</span></div>
         <div class="node lit" style="--at:42.7s"><u>Go</u><b>gateway</b><span>The checkpoint, speaks MCP</span></div>
-        <div class="node lit" style="--at:43.1s"><u>C#</u><b>controller</b><span>Moves it on, or undoes it</span></div>
-        <div class="node lit" style="--at:43.5s"><u>Go</u><b>canary-judge</b><span>Is the new rule worse?</span></div>
-        <div class="node lit" style="--at:43.9s"><u>PY</u><b>classifier</b><span>Spots prompt attacks</span></div>
+        <div class="node lit" style="--at:43.1s"><u>Go</u><b>canary-judge</b><span>Is the new rule worse?</span></div>
+        <div class="node lit" style="--at:43.5s"><u>PY</u><b>classifier</b><span>Spots prompt attacks</span></div>
+        <div class="node lit" style="--at:43.9s"><u>PY</u><b>ranker</b><span>Which change caused it?</span></div>
+      </div>
       </div>
       <p class="lede a-up" style="--at:45.2s;font-size:29px">Checks run next to the agent, never on our server. Server cost follows how often you change a rule, not how many calls your agents make.</p>
     </div>

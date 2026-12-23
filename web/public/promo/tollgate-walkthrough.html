@@ -1,0 +1,854 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tollgate: the walkthrough</title>
+<!--
+  The long-form walkthrough. Built to be narrated over.
+
+  Unlike the sixty second advert, this is cut into CHAPTERS that each play on their own, so a line can be
+  re-recorded without redoing the whole take. Every chapter runs on its own clock: an element joins that
+  clock by carrying the second it starts at, as `--at`, counted from the start of its own chapter.
+
+  Keys: left and right change chapter, Space pauses, R replays the chapter, A plays the whole thing,
+  F is full screen, H hides the chrome for recording. The address bar keeps the chapter number, so a
+  chapter can be linked straight to.
+
+  Every figure on screen comes from bench/results. Nothing here is estimated.
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* ============================================================
+   1. Tokens. Kept in step with web/src/styles/tokens.css.
+   ============================================================ */
+:root{
+  --d:'Schibsted Grotesk',system-ui,sans-serif;
+  --m:'JetBrains Mono',ui-monospace,monospace;
+
+  --night:#06070c;
+  --panel:#11141d;
+  --panel-2:#0d1019;
+  --line:#262b38;
+  --line-soft:#1c2132;
+
+  --paper:#f2f4f8;
+  --mid:#c5cbd8;
+  --dim:#9aa3b5;
+  --faint:#6b7488;
+
+  --beam:#8fa0ff;          /* the system, the control path */
+  --beam-deep:#3847ff;
+  --gate:#ff7a4a;          /* live, and danger */
+  --good:#3ddc97;
+  --warn:#f5b94a;
+  --bad:#ff8a7e;
+  --off:#3a4152;
+
+  /* One easing for arrivals, one for emphasis. Nothing else. */
+  --ease:cubic-bezier(.2,.75,.25,1);
+  --pop:cubic-bezier(.3,1.5,.5,1);
+}
+
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{height:100%;background:#000;overflow:hidden}
+body{font-family:var(--d);color:var(--paper)}
+
+/* The stage is always 1920x1080 and is scaled to fit, so a recording is frame exact.
+   Absolute centring, not grid centring: Chrome shifts an oversized centred grid item to the start. */
+#fit{position:fixed;inset:0;overflow:hidden}
+#stage{
+  position:absolute;left:50%;top:50%;transform-origin:50% 50%;
+  width:1920px;height:1080px;
+  background:radial-gradient(1200px 700px at 50% -10%, #11141f 0%, var(--night) 62%);
+  overflow:hidden;
+}
+
+/* ============================================================
+   2. The chapter clock.
+   Every chapter holds its own timeline. Its animations sit paused
+   until the chapter goes live, so delays are counted from the
+   moment it starts rather than from page load.
+   ============================================================ */
+.ch{position:absolute;inset:0;opacity:0;pointer-events:none}
+.ch.live{opacity:1}
+
+.ch [style*="--at"]{
+  animation-delay:var(--at);
+  animation-fill-mode:both;
+}
+/* A chapter that is not live has no animation at all, so adding .live creates a fresh one
+   and it plays from the top. Resuming a paused animation would not rewind it. */
+.ch:not(.live) [style*="--at"]{animation-name:none}
+body.halt .ch [style*="--at"]{animation-play-state:paused}
+
+/* ---------- the three motion verbs, and nothing else ---------- */
+/* arrive */
+.a-up{animation-name:up;animation-duration:.8s;animation-timing-function:var(--ease)}
+@keyframes up{from{opacity:0;transform:translateY(26px)}to{opacity:1;transform:none}}
+.a-in{animation-name:in;animation-duration:.7s;animation-timing-function:var(--ease)}
+@keyframes in{from{opacity:0}to{opacity:1}}
+.a-pop{animation-name:pop;animation-duration:.5s;animation-timing-function:var(--pop)}
+@keyframes pop{from{opacity:0;transform:scale(.82)}to{opacity:1;transform:scale(1)}}
+.a-left{animation-name:lft;animation-duration:.8s;animation-timing-function:var(--ease)}
+@keyframes lft{from{opacity:0;transform:translateX(-30px)}to{opacity:1;transform:none}}
+/* draw */
+.a-draw{animation-name:draw;animation-duration:1.1s;animation-timing-function:var(--ease)}
+@keyframes draw{from{stroke-dashoffset:var(--len)}to{stroke-dashoffset:0}}
+.a-wipe{animation-name:wipe;animation-duration:.85s;animation-timing-function:var(--ease)}
+@keyframes wipe{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}
+/* leave */
+.a-out{animation-name:out;animation-duration:.5s;animation-timing-function:var(--ease)}
+@keyframes out{from{opacity:1}to{opacity:0}}
+
+/* ============================================================
+   3. Layout primitives
+   ============================================================ */
+.wrap{position:absolute;left:280px;top:0;width:1360px;height:100%;display:flex;flex-direction:column;justify-content:center}
+.mid{position:absolute;inset:0;display:grid;place-items:center;text-align:center}
+.mid .wrap{position:static;align-items:center}
+
+.kicker{font-family:var(--m);font-size:19px;letter-spacing:.22em;text-transform:uppercase;color:var(--gate);margin-bottom:22px}
+.kicker.cool{color:var(--beam)}
+h1{font-size:104px;line-height:1.02;font-weight:800;letter-spacing:-.025em}
+h2{font-size:76px;line-height:1.06;font-weight:800;letter-spacing:-.022em}
+h3{font-size:44px;line-height:1.12;font-weight:700;letter-spacing:-.012em}
+.dimmed{color:var(--faint)}
+.lede{font-size:31px;line-height:1.5;color:var(--mid);max-width:1060px;margin-top:28px}
+.lede b{color:#fff;font-weight:600}
+.lede.warn{color:var(--gate)}
+.tiny{font-family:var(--m);font-size:17px;color:var(--faint);letter-spacing:.04em}
+.mono{font-family:var(--m)}
+
+/* a horizontal rule that draws itself */
+.rule{height:2px;background:var(--line);margin:34px 0;transform-origin:left}
+.a-rule{animation-name:ruleIn;animation-duration:.7s;animation-timing-function:var(--ease)}
+@keyframes ruleIn{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+
+/* ============================================================
+   4. Shared components
+   ============================================================ */
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:18px;overflow:hidden}
+.panel-h{display:flex;align-items:center;justify-content:space-between;padding:20px 26px;border-bottom:1px solid var(--line-soft)}
+.panel-h b{font-size:24px;font-weight:600}
+.pill{font-family:var(--m);font-size:15px;letter-spacing:.08em;text-transform:uppercase;padding:6px 14px;border-radius:999px;border:1px solid}
+.pill.live{color:var(--gate);border-color:#4a2418;background:#2a1410}
+.pill.ok{color:var(--good);border-color:#14402f;background:#0f2a21}
+.pill.cool{color:var(--beam);border-color:#232c57;background:#141a36}
+
+/* a labelled value, used wherever four readings sit in a row */
+.quad{display:grid;grid-template-columns:repeat(4,1fr);gap:22px}
+.quad .cell{background:var(--panel-2);border:1px solid var(--line-soft);border-radius:14px;padding:22px 24px}
+.quad .cell u{display:block;font-size:18px;color:var(--dim);text-decoration:none;margin-bottom:10px}
+.quad .cell b{font-family:var(--m);font-size:38px;font-weight:700;letter-spacing:-.02em}
+
+/* chips: a row of short labels */
+.chips{display:flex;gap:16px;flex-wrap:wrap;margin-top:34px}
+.chip{font-size:27px;font-weight:600;padding:16px 28px;border-radius:14px;background:var(--panel);border:1px solid var(--line)}
+.chip.hot{border-color:#4a2418;background:#1d1310;color:var(--gate)}
+
+/* the step ladder */
+.ladder{display:flex;gap:16px;align-items:stretch;margin-top:46px}
+.rung{flex:1;text-align:center;padding:26px 0;border-radius:14px;background:var(--panel);border:1px solid var(--line);
+  font-family:var(--m);font-size:30px;font-weight:700;color:var(--faint);position:relative}
+.rung.lit{animation-name:lit;animation-duration:.6s}
+@keyframes lit{from{background:var(--panel);border-color:var(--line);color:var(--faint);box-shadow:none}
+  to{background:#1b2150;border-color:#39439a;color:#fff;box-shadow:0 0 44px -10px var(--beam-deep)}}
+.rung small{display:block;font-family:var(--d);font-size:16px;font-weight:500;letter-spacing:.1em;
+  text-transform:uppercase;color:var(--faint);margin-top:8px}
+
+/* code and terminal panes */
+.pane{background:var(--panel-2);border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.pane-h{display:flex;align-items:center;gap:10px;padding:14px 20px;background:#0a0d15;border-bottom:1px solid var(--line-soft)}
+.pane-h i{width:11px;height:11px;border-radius:50%;background:var(--off);display:block}
+.pane-h span{font-family:var(--m);font-size:16px;color:var(--faint);margin-left:10px}
+.code{font-family:var(--m);font-size:21px;line-height:1.72;padding:24px 28px;white-space:pre;overflow:hidden}
+.code .k{color:var(--beam)}      /* key */
+.code .s{color:var(--good)}      /* string or value */
+.code .c{color:var(--faint)}     /* comment */
+.code .n{color:var(--warn)}      /* number */
+.code .hl{background:#1b2150;border-radius:4px;padding:1px 5px;margin:0 -5px}
+.term{font-family:var(--m);font-size:21px;line-height:1.78;padding:24px 28px;white-space:pre-wrap}
+.term .p{color:var(--beam)}      /* prompt */
+.term .o{color:var(--mid)}       /* output */
+.term .g{color:var(--good)}
+.term .r{color:var(--bad)}
+.term .y{color:var(--warn)}
+
+/* ============================================================
+   5. The architecture diagram (chapter 4)
+   ============================================================ */
+.diag{margin-top:40px;position:relative}
+.diag svg{display:block;overflow:visible}
+.dnode rect{fill:var(--panel);stroke:var(--line);stroke-width:1.5}
+.dnode .nm{font-family:var(--d);font-size:23px;font-weight:600;fill:var(--paper)}
+.dnode .sub{font-family:var(--d);font-size:16px;fill:var(--dim)}
+.dnode .lang{font-family:var(--m);font-size:13px;letter-spacing:.1em;fill:var(--beam)}
+.dnode.on rect{animation-name:nodeOn;animation-duration:.55s}
+@keyframes nodeOn{from{fill:var(--panel);stroke:var(--line)}to{fill:#161c33;stroke:#39439a}}
+.dpath{fill:none;stroke-width:2.5;stroke-linecap:round}
+.dpath.a-draw{stroke-dasharray:var(--len)}
+.dpath.ctrl{stroke:var(--beam-deep)}
+.dpath.hot{stroke:var(--good)}
+.dpath.back{stroke:var(--gate);stroke-dasharray:6 7}
+.band{font-family:var(--m);font-size:16px;letter-spacing:.2em;text-transform:uppercase}
+.band.ctrl{fill:var(--beam)}
+.band.hot{fill:var(--good)}
+
+/* a packet that runs along a path */
+.pkt{fill:var(--beam);r:7}
+.pkt.hot{fill:var(--good)}
+
+/* ============================================================
+   6. Gate bars (chapters 5 and 7)
+   ============================================================ */
+.gates{display:flex;flex-direction:column;gap:17px;margin-top:30px}
+.grow{display:grid;grid-template-columns:330px 1fr 150px;align-items:center;gap:24px}
+.grow .lbl{font-size:23px;color:var(--mid)}
+.grow .track{position:relative;height:13px;border-radius:999px;background:#191d28;overflow:visible}
+.grow .fill{position:absolute;inset:0 auto 0 0;width:0;border-radius:999px;background:var(--good);display:block}
+.grow .fill.go{animation-name:fillTo;animation-duration:1.5s}
+@keyframes fillTo{from{width:0}to{width:var(--w)}}
+.grow .fill.bad{animation-name:fillBad;animation-duration:1.5s}
+@keyframes fillBad{from{width:0;background:var(--good)}60%{background:var(--good)}to{width:var(--w);background:var(--bad)}}
+.grow .lim{position:absolute;top:-7px;bottom:-7px;width:2px;background:#5b6475;left:var(--lim)}
+.grow .val{font-family:var(--m);font-size:24px;text-align:right;color:var(--good)}
+.grow .val.bad{color:var(--bad)}
+
+/* the rolled-back stamp */
+.stamp{position:absolute;left:50%;top:58%;transform:translate(-50%,-50%) rotate(-7deg);
+  border:6px solid var(--bad);color:var(--bad);font-size:72px;font-weight:800;letter-spacing:.06em;
+  padding:18px 42px;border-radius:14px;background:rgba(10,12,18,.84);text-transform:uppercase;
+  animation-name:stamp;animation-duration:.55s;backdrop-filter:blur(3px)}
+@keyframes stamp{0%{opacity:0;transform:translate(-50%,-50%) rotate(-7deg) scale(1.9)}
+  70%{opacity:1}100%{opacity:1;transform:translate(-50%,-50%) rotate(-7deg) scale(1)}}
+
+/* ============================================================
+   7. Status board (chapter 8)
+   ============================================================ */
+.board{display:grid;grid-template-columns:repeat(3,1fr);gap:26px;margin-top:44px}
+.col{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:28px 28px 32px}
+.col>u{display:block;font-family:var(--m);font-size:16px;letter-spacing:.14em;text-transform:uppercase;
+  text-decoration:none;margin-bottom:22px;padding-bottom:16px;border-bottom:1px solid var(--line-soft)}
+.col.a>u{color:var(--good)} .col.b>u{color:var(--warn)} .col.c>u{color:var(--faint)}
+.col li{list-style:none;font-size:22px;line-height:1.5;color:var(--mid);margin-bottom:15px;padding-left:26px;position:relative}
+.col li::before{content:'';position:absolute;left:0;top:11px;width:9px;height:9px;border-radius:50%}
+.col.a li::before{background:var(--good)} .col.b li::before{background:var(--warn)} .col.c li::before{background:var(--off)}
+
+/* ============================================================
+   8. Chrome: chapter rail, progress, hints. Hidden with H.
+   ============================================================ */
+#rail{position:absolute;left:0;top:0;bottom:0;width:244px;padding:54px 0 54px 46px;
+  display:flex;flex-direction:column;justify-content:center;gap:3px;z-index:40}
+#rail button{all:unset;cursor:pointer;font-family:var(--m);font-size:14px;letter-spacing:.05em;
+  color:var(--off);padding:9px 12px;border-radius:8px;display:flex;gap:11px;align-items:baseline;transition:color .2s}
+#rail button:hover{color:var(--dim)}
+#rail button.on{color:var(--paper);background:#151926}
+#rail button i{font-style:normal;color:var(--off);width:16px;flex:none}
+#rail button.on i{color:var(--gate)}
+#bar{position:absolute;left:0;right:0;bottom:0;height:3px;background:#1a1e2a;z-index:40}
+#bar i{display:block;height:100%;width:0;background:var(--gate)}
+#hint{position:absolute;right:34px;bottom:22px;font-family:var(--m);font-size:13px;color:#2e3442;
+  letter-spacing:.06em;z-index:40;display:flex;gap:20px}
+body.rec #rail,body.rec #bar,body.rec #hint{display:none}
+
+/* ============================================================
+   9. Chapter-specific pieces
+   ============================================================ */
+/* 0. the cold open call card */
+.call{width:880px;margin:0 auto;text-align:left}
+.call .row{display:flex;justify-content:space-between;align-items:baseline;padding:18px 0;border-bottom:1px solid var(--line-soft)}
+.call .row:last-child{border-bottom:0}
+.call .row u{text-decoration:none;font-size:20px;color:var(--dim)}
+.call .row b{font-family:var(--m);font-size:26px;font-weight:500}
+.call .verdict{display:flex;align-items:center;gap:16px;padding:22px 26px;background:#0f2a21;border-top:1px solid #14402f}
+.call .verdict b{font-size:30px;font-weight:700;color:var(--good);letter-spacing:.04em}
+.call .verdict span{font-size:21px;color:var(--dim);margin-left:auto;font-family:var(--m)}
+.a-dim{animation-name:dim;animation-duration:.9s;animation-timing-function:var(--ease)}
+@keyframes dim{from{opacity:1;transform:none}to{opacity:.16;transform:scale(.96)}}
+
+/* 1. two failure modes */
+.modes{display:grid;grid-template-columns:1fr 1fr;gap:28px;margin-top:34px}
+.mode{border:1px solid var(--line);border-radius:16px;padding:26px 30px;background:var(--panel)}
+.mode u{display:block;text-decoration:none;font-family:var(--m);font-size:16px;letter-spacing:.16em;
+  text-transform:uppercase;margin-bottom:16px}
+.mode.loose u{color:var(--warn)} .mode.tight u{color:var(--bad)}
+.mode.naive u{color:var(--bad)} .mode.good u{color:var(--good)}
+.mode b{display:block;font-size:34px;font-weight:700;margin-bottom:12px;letter-spacing:-.01em}
+.mode p{font-size:22px;line-height:1.5;color:var(--dim)}
+
+/* 3. side by side file and terminal */
+.two{display:grid;grid-template-columns:1fr 1fr;gap:26px;margin-top:34px;align-items:start}
+/* Two full panes side by side only fit the frame at a smaller size than a single pane needs. */
+.two .code,.two .term{font-size:17.5px;line-height:1.62;padding:20px 24px}
+.two .pane-h{padding:11px 18px}
+
+/* 5. the sequential look counter */
+.looks{display:flex;gap:7px;margin-top:10px}
+.looks i{width:20px;height:34px;border-radius:4px;background:#191d28;display:block}
+.looks i.on{animation-name:lookOn;animation-duration:.3s}
+@keyframes lookOn{from{background:#191d28}to{background:var(--beam-deep)}}
+.looks i.hit{animation-name:lookHit;animation-duration:.3s}
+@keyframes lookHit{from{background:#191d28}to{background:var(--bad)}}
+
+/* 6. ML cards */
+.mls{display:grid;grid-template-columns:1fr 1fr;gap:28px;margin-top:40px}
+.ml{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:32px 34px}
+.ml>u{display:block;text-decoration:none;font-family:var(--m);font-size:16px;letter-spacing:.14em;
+  text-transform:uppercase;color:var(--beam);margin-bottom:14px}
+.ml>b{display:block;font-size:34px;font-weight:700;margin-bottom:14px}
+.ml>p{font-size:21px;line-height:1.5;color:var(--dim);margin-bottom:22px;min-height:96px}
+.ml .num{display:flex;align-items:baseline;gap:14px;padding-top:20px;border-top:1px solid var(--line-soft)}
+.ml .num b{font-family:var(--m);font-size:46px;font-weight:700;letter-spacing:-.02em}
+.ml .num span{font-size:19px;color:var(--dim);line-height:1.35}
+.ml .caveat{margin-top:18px;font-size:18px;color:var(--warn);line-height:1.45}
+
+/* 7. the captured run */
+.run{display:grid;grid-template-columns:1fr 420px;gap:30px;margin-top:32px;align-items:center}
+.bigstat{text-align:center;padding:30px 0}
+.bigstat b{display:block;font-family:var(--m);font-size:112px;font-weight:700;line-height:1;letter-spacing:-.03em}
+.bigstat span{display:block;font-size:21px;color:var(--dim);margin-top:14px;line-height:1.4}
+
+/* 9. end card */
+.logo{display:flex;align-items:center;gap:22px;justify-content:center}
+.logo i{width:76px;height:76px;border-radius:19px;background:var(--gate);display:grid;place-items:center;
+  font-size:46px;font-weight:800;color:#1a0a04;font-style:normal}
+.logo b{font-size:86px;font-weight:800;letter-spacing:-.03em}
+.url{font-family:var(--m);font-size:30px;color:var(--beam);margin-top:34px}
+</style>
+</head>
+<body>
+<div id="fit"><div id="stage">
+
+<!-- ========================= 0. cold open ========================= -->
+<section class="ch" data-dur="27">
+  <div class="mid"><div class="wrap">
+    <div class="kicker a-in" style="--at:0.2s">Somewhere in a support queue</div>
+
+    <div class="call panel a-up" style="--at:0.8s">
+      <div style="padding:10px 34px 14px">
+        <div class="row"><u>Agent</u><b>support-bot-7</b></div>
+        <div class="row"><u>Tool it wants to call</u><b style="color:var(--gate)">crm.refund</b></div>
+        <div class="row"><u>Amount</u><b>4,800.00</b></div>
+      </div>
+      <div class="verdict a-in" style="--at:7s">
+        <b>ALLOWED</b>
+        <span>refund-limit v4 &middot; up to 5,000</span>
+      </div>
+    </div>
+
+    <h2 class="a-up" style="--at:15s;margin-top:70px">Change that 5,000 to 50,<br>and every refund stops.</h2>
+    <p class="lede a-up" style="--at:19.5s">One line, one file, and it reaches every agent at once.<br>
+      This is a talk about making that change safe.</p>
+  </div></div>
+</section>
+
+<!-- ========================= 1. the problem ========================= -->
+<section class="ch" data-dur="39">
+  <div class="wrap">
+    <div class="kicker a-in" style="--at:0.2s">The problem</div>
+    <h2 class="a-up" style="--at:0.45s">Agents don't answer questions.<br><span class="dimmed">They act.</span></h2>
+
+    <div class="chips">
+      <span class="chip a-pop" style="--at:3.4s">Send email</span>
+      <span class="chip a-pop" style="--at:3.7s">Issue refunds</span>
+      <span class="chip a-pop" style="--at:4s">Read customer records</span>
+      <span class="chip a-pop" style="--at:4.3s">Call internal APIs</span>
+      <span class="chip hot a-pop" style="--at:4.6s">Write to production</span>
+    </div>
+
+    <p class="lede a-up" style="--at:10s">A rule sits in front of every one of those. <b>Those rules change every week</b>,
+      because the attacks change, the business changes, and somebody always tightens something.</p>
+
+    <div class="modes">
+      <div class="mode loose a-up" style="--at:19.5s">
+        <u>Get it too loose</u>
+        <b>Harm gets through</b>
+        <p>A refund that should never have been issued. A record that should never have left the building.</p>
+      </div>
+      <div class="mode tight a-up" style="--at:19.9s">
+        <u>Get it too strict</u>
+        <b>Every agent breaks at once</b>
+        <p>Not one customer. Not one region. All of them, in the same second, because the rule went everywhere at once.</p>
+      </div>
+    </div>
+
+    <p class="lede warn a-up" style="--at:30.5s">And when it breaks, nobody can tell you which of last week's
+      twelve changes did it.</p>
+  </div>
+</section>
+
+<!-- ========================= 2. the idea ========================= -->
+<section class="ch" data-dur="33">
+  <div class="wrap">
+    <div class="kicker cool a-in" style="--at:0.2s">The idea</div>
+    <h2 class="a-up" style="--at:0.45s">Ship a guardrail the way<br>you already ship code.</h2>
+
+    <div class="ladder">
+      <div class="rung lit" style="--at:7.5s">Watch<small>change nothing</small></div>
+      <div class="rung lit" style="--at:9s">1%<small>of agents</small></div>
+      <div class="rung lit" style="--at:10.5s">5%<small>of agents</small></div>
+      <div class="rung lit" style="--at:12s">25%<small>of agents</small></div>
+      <div class="rung lit" style="--at:13.5s">100%<small>everyone</small></div>
+    </div>
+
+    <p class="lede a-up" style="--at:15.5s">Run the new rule <b>beside</b> the old one first, on real traffic, deciding nothing.
+      Then widen it one step at a time. Check real numbers before each step. <b>Undo it automatically</b> the moment a check
+      goes over its limit.</p>
+
+    <div class="rule a-rule" style="--at:22s"></div>
+    <p class="lede a-up" style="--at:22.6s">None of this is new. It is what progressive delivery has done for application
+      code for a decade. <b>Agent guardrails never got it</b>, and they are the one thing standing between a model and a
+      production database.</p>
+  </div>
+</section>
+
+<!-- ========================= 3. how you use it ========================= -->
+<section class="ch" data-dur="44">
+  <div class="wrap">
+    <div class="kicker cool a-in" style="--at:0.2s">How you use it</div>
+    <h2 class="a-up" style="--at:0.45s">A rule is a file. <span class="dimmed">So it reviews like one.</span></h2>
+
+    <div class="two">
+      <div class="pane a-up" style="--at:4.5s">
+        <div class="pane-h"><i></i><i></i><i></i><span>refund-limit.yaml</span></div>
+<div class="code"><span class="k">apiVersion</span>: tollgate/v1
+<span class="k">kind</span>: Guardrail
+<span class="k">metadata</span>:
+  <span class="k">key</span>: <span class="s">refund-limit</span>
+<span class="k">spec</span>:
+  <span class="k">type</span>: <span class="s">tool_permission</span>
+  <span class="k">appliesTo</span>: { tools: [<span class="s">"crm.refund"</span>] }
+  <span class="k">failureMode</span>: <span class="s">closed</span>
+  <span class="k">cedar</span>: |
+    permit (
+      principal <span class="k">in</span> AgentGroup::<span class="s">"support"</span>,
+      action == Action::<span class="s">"call_tool"</span>,
+      resource == Tool::<span class="s">"crm.refund"</span>
+    ) <span class="k">when</span> { context.args.amount
+        .lessThanOrEqual(decimal(<span class="n">"5000.00"</span>)) };
+  <span class="k">rollout</span>:
+    <span class="k">steps</span>: [shadow, <span class="n">1</span>, <span class="n">5</span>, <span class="n">25</span>, <span class="n">100</span>]
+    <span class="k">gates</span>:
+      - { metric: block_rate_delta, max: <span class="n">0.02</span> }</div>
+      </div>
+
+      <div>
+        <p class="lede a-up" style="--at:12s;font-size:23px;margin:0 0 26px">Cedar for the permission logic, the same
+          language AWS uses for Verified Permissions. A typo in a field name is an error, not a shrug.</p>
+        <div class="pane a-up" style="--at:31s">
+          <div class="pane-h"><i></i><i></i><i></i><span>terminal</span></div>
+<div class="term"><span class="p">$</span> tg policy apply refund-limit.yaml
+<span class="o">refund-limit   v4 -> v5</span>
+
+<span class="p">$</span> tg rollout start -rule refund-limit \
+      -version 5 -env prod
+<span class="o">ro_142   step: shadow</span>
+
+<span class="p">$</span> tg rollout status ro_142
+<span class="o">step    shadow, 96 calls on both versions</span>
+<span class="r">gate    block_rate_delta  62.5 pt  (limit 5)</span>
+<span class="r">state   rolled_back</span>
+<span class="y">why     60 of 96 calls decided differently</span></div>
+        </div>
+      </div>
+    </div>
+
+    <p class="lede a-up" style="--at:41s;font-size:28px">Same from the console, the Go SDK, the .NET SDK, or
+      OpenFeature. <b>The file is the source of truth</b>, so a guardrail change gets reviewed like any other change.</p>
+  </div>
+</section>
+
+<!-- ========================= 4. system design ========================= -->
+<section class="ch" data-dur="69">
+  <div class="wrap">
+    <div class="kicker cool a-in" style="--at:0.2s">System design</div>
+    <h2 class="a-up" style="--at:0.45s;font-size:66px">Two paths. <span class="dimmed">Only one is ever in your way.</span></h2>
+
+    <div class="diag">
+    <svg viewBox="0 0 1360 476" width="1360">
+      <!-- band labels -->
+      <text class="band ctrl a-in" style="--at:4.6s" x="0" y="34">Control plane: runs when a rule changes</text>
+      <text class="band hot a-in" style="--at:19.2s" x="660" y="314">Data plane: every tool call</text>
+
+      <!-- ---------- control plane ---------- -->
+      <g class="dnode ctrl a-pop" style="--at:5.4s">
+        <rect x="0" y="60" width="240" height="86" rx="14"/>
+        <text class="nm" x="22" y="96">Console and tg</text>
+        <text class="sub" x="22" y="124">where a change starts</text>
+        <text class="lang" x="212" y="84">TS</text>
+      </g>
+      <g class="dnode ctrl a-pop" style="--at:7.2s">
+        <rect x="300" y="60" width="240" height="86" rx="14"/>
+        <text class="nm" x="322" y="96">policy-api</text>
+        <text class="sub" x="322" y="124">rules, rollouts, audit</text>
+        <text class="lang" x="508" y="84">C#</text>
+      </g>
+      <g class="dnode ctrl a-pop" style="--at:11s">
+        <rect x="600" y="60" width="240" height="86" rx="14"/>
+        <text class="nm" x="622" y="96">compiler</text>
+        <text class="sub" x="622" y="124">checks it, then signs it</text>
+        <text class="lang" x="812" y="84">Go</text>
+      </g>
+      <g class="dnode ctrl a-pop" style="--at:14.8s">
+        <rect x="900" y="60" width="240" height="86" rx="14"/>
+        <text class="nm" x="922" y="96">relay</text>
+        <text class="sub" x="922" y="124">pushes to every gateway</text>
+        <text class="lang" x="1112" y="84">Go</text>
+      </g>
+      <path class="dpath ctrl a-draw" style="--at:8s;--len:70" d="M 240 103 L 292 103" marker-end="url(#ab)"/>
+      <path class="dpath ctrl a-draw" style="--at:11.8s;--len:70" d="M 540 103 L 592 103" marker-end="url(#ab)"/>
+      <path class="dpath ctrl a-draw" style="--at:15.6s;--len:70" d="M 840 103 L 892 103" marker-end="url(#ab)"/>
+
+      <!-- ---------- data plane ---------- -->
+      <g class="dnode hot a-pop" style="--at:20.2s">
+        <rect x="0" y="340" width="240" height="86" rx="14"/>
+        <text class="nm" x="22" y="376">your agent</text>
+        <text class="sub" x="22" y="404">any framework</text>
+      </g>
+      <g class="dnode hot a-pop" style="--at:21.8s">
+        <rect x="360" y="340" width="240" height="86" rx="14"/>
+        <text class="nm" x="382" y="376">gateway</text>
+        <text class="sub" x="382" y="404">the checkpoint, speaks MCP</text>
+        <text class="lang" x="572" y="364">Go</text>
+      </g>
+      <g class="dnode hot a-pop" style="--at:23.8s">
+        <rect x="720" y="340" width="240" height="86" rx="14"/>
+        <text class="nm" x="742" y="376">the tool</text>
+        <text class="sub" x="742" y="404">email, CRM, database</text>
+      </g>
+      <path class="dpath hot a-draw" style="--at:21.4s;--len:130" d="M 240 383 L 352 383" marker-end="url(#ag)"/>
+      <path class="dpath hot a-draw" style="--at:23.4s;--len:130" d="M 600 383 L 712 383" marker-end="url(#ag)"/>
+
+      <!-- ---------- the bundle comes down ---------- -->
+      <path class="dpath ctrl a-draw" style="--at:27.5s;--len:800"
+            d="M 1020 146 C 1020 250 700 258 480 332" marker-end="url(#ab)"/>
+      <text class="sub a-in" style="--at:29.5s" x="690" y="234" text-anchor="middle"
+            fill="#8fa0ff" font-size="19">one signed bundle, pushed once</text>
+
+      <!-- ---------- the judge, and the loop closing ---------- -->
+      <g class="dnode ctrl a-pop" style="--at:45.5s">
+        <rect x="40" y="190" width="240" height="86" rx="14"/>
+        <text class="nm" x="62" y="226">canary-judge</text>
+        <text class="sub" x="62" y="254">is the new rule worse?</text>
+        <text class="lang" x="252" y="214">Go</text>
+      </g>
+      <path class="dpath back a-in" style="--at:46.5s" d="M 356 372 C 286 362 196 330 166 282" marker-end="url(#ao)"/>
+      <path class="dpath back a-in" style="--at:50.5s" d="M 182 188 C 190 152 236 132 292 122" marker-end="url(#ao)"/>
+      <text class="sub a-in" style="--at:47s" x="0" y="308" fill="#ff7a4a" font-size="18">what it decided</text>
+
+      <defs>
+        <marker id="ab" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 0 L 10 5 L 0 10 z" fill="#3847ff"/></marker>
+        <marker id="ag" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 0 L 10 5 L 0 10 z" fill="#3ddc97"/></marker>
+        <marker id="ao" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 0 0 L 10 5 L 0 10 z" fill="#ff7a4a"/></marker>
+      </defs>
+    </svg>
+    </div>
+
+    <p class="lede a-up" style="--at:33.5s;margin-top:30px;font-size:29px">The gateway already holds the rules, signed,
+      in memory, so deciding a call is <b>a local check, not a network round trip</b>. If the control plane goes down,
+      every agent carries on being checked.</p>
+    <p class="lede a-up" style="--at:57s;font-size:29px">Which is why it is cheap: <b>server cost follows how often you
+      change a rule, not how many calls your agents make.</b></p>
+  </div>
+</section>
+
+<!-- ========================= 5. the decision ========================= -->
+<section class="ch" data-dur="54">
+  <div class="wrap">
+    <div class="kicker a-in" style="--at:0.2s">The decision</div>
+    <h2 class="a-up" style="--at:0.45s">Something has to decide <span class="dimmed">&ldquo;worse&rdquo;.</span></h2>
+    <p class="lede a-up" style="--at:5.5s;font-size:29px">Before every step, the same four readings, each with a limit
+      set in the rule file. One going over is enough to undo the change.</p>
+
+    <div class="gates">
+      <div class="grow a-in" style="--at:8s">
+        <span class="lbl">Customers wrongly blocked</span>
+        <span class="track"><i class="fill go" style="--at:8.4s;--w:21%"></i><i class="lim" style="--lim:62%"></i></span>
+        <span class="val">0.51 %</span>
+      </div>
+      <div class="grow a-in" style="--at:8.8s">
+        <span class="lbl">Extra requests blocked</span>
+        <span class="track"><i class="fill bad" style="--at:9.2s;--w:92%"></i><i class="lim" style="--lim:62%"></i></span>
+        <span class="val bad">3.4 pt</span>
+      </div>
+      <div class="grow a-in" style="--at:9.6s">
+        <span class="lbl">Slowdown added</span>
+        <span class="track"><i class="fill go" style="--at:10s;--w:24%"></i><i class="lim" style="--lim:62%"></i></span>
+        <span class="val">1.9 ms</span>
+      </div>
+      <div class="grow a-in" style="--at:10.4s">
+        <span class="lbl">Policy errors</span>
+        <span class="track"><i class="fill go" style="--at:10.8s;--w:12%"></i><i class="lim" style="--lim:62%"></i></span>
+        <span class="val">0.02 %</span>
+      </div>
+    </div>
+
+    <p class="lede a-up" style="--at:15s;font-size:29px">The hard part is not the reading. It is that you look
+      <b>over and over, as the data arrives</b>. Test at 95% confidence forty times running and you will cry wolf.</p>
+
+    <div class="modes">
+      <div class="mode naive a-up" style="--at:28s">
+        <u>Checking the naive way</u>
+        <b>15.1%</b>
+        <p>of rollouts undone when the new rule was sitting exactly on its limit, and was allowed.
+          That is a false alarm in one run of seven.</p>
+      </div>
+      <div class="mode good a-up" style="--at:28.5s">
+        <u>The canary judge</u>
+        <b style="color:var(--good)">1.1%</b>
+        <p>in the same 2,000 simulated steps. It spends its error budget across every look it will ever take,
+          so the promise holds end to end.</p>
+      </div>
+    </div>
+
+    <p class="lede a-up" style="--at:40s;font-size:25px">And where it is weak, it says so. When the blocking comes
+      from a tenth of the agents, the judge often <b>cannot decide at all</b>, reports that instead of guessing, and the
+      rollout pauses for a person to read.
+      <span class="dimmed">Simulated traffic, 2,000 trials a case.</span></p>
+  </div>
+</section>
+
+<!-- ========================= 6. the models ========================= -->
+<section class="ch" data-dur="69">
+  <div class="wrap">
+    <div class="kicker cool a-in" style="--at:0.2s">The models</div>
+    <h2 class="a-up" style="--at:0.45s">Two places a model earns its keep.</h2>
+
+    <div class="mls">
+      <div class="ml a-up" style="--at:3s">
+        <u>On the hot path</u>
+        <b>Spotting injected instructions</b>
+        <p>Reads what a tool hands back, before the agent sees it, and scores how hard that text is trying to give
+          the agent orders. Trained in Python, exported to ONNX, served next to the gateway.</p>
+        <div class="num a-up" style="--at:13s">
+          <b style="color:var(--good)">73.7%</b>
+          <span>of attacks caught in the one family<br>the model had never been trained on</span>
+        </div>
+        <p class="caveat a-in" style="--at:22s">Trained on text we wrote ourselves. Not real attacks, not a public
+          benchmark. It is one layer beside the permission rules, never on its own.</p>
+      </div>
+
+      <div class="ml a-up" style="--at:35s">
+        <u>After something breaks</u>
+        <b>Naming which change did it</b>
+        <p>When blocked calls jump and stay up, it opens an incident, gathers every change from the two hours before,
+          and ranks them by how likely each is the cause. LightGBM, learning to rank.</p>
+        <div class="num a-up" style="--at:45s">
+          <b style="color:var(--good)">78%</b>
+          <span>the real cause ranked first, against<br>5.7% for blaming the newest change</span>
+        </div>
+        <p class="caveat a-in" style="--at:51s">300 incidents from a fault injection lab, where the cause is known
+          because we planted it. No real incident has been through it.</p>
+      </div>
+    </div>
+
+    <p class="lede a-up" style="--at:57.5s">And when the classifier is retrained, the new model does not just ship.
+      <b>It goes out as a normal Tollgate rollout</b>, watched first, with the same gates and the same automatic
+      undo as any other rule. The system ships its own model the way it ships everything else.</p>
+  </div>
+</section>
+
+<!-- ========================= 7. proof ========================= -->
+<section class="ch" data-dur="41">
+  <div class="wrap">
+    <div class="kicker a-in" style="--at:0.2s">Proof</div>
+    <h2 class="a-up" style="--at:0.45s">One captured run. <span class="dimmed">Real processes, no mocks.</span></h2>
+    <p class="lede a-up" style="--at:4.5s;font-size:29px">The refund rule allows up to 5,000. Somebody tightens it to 50
+      by mistake and rolls it out. Twelve agents carry on making ordinary refunds.</p>
+
+    <div class="run">
+      <div class="pane a-up" style="--at:10s">
+        <div class="pane-h"><i></i><i></i><i></i><span>make demo-rollback</span></div>
+<div class="term"><span class="o">3. 12 agents go on making ordinary refunds (96 calls).</span>
+<span class="g">   Calls actually blocked: 0</span>
+
+<span class="o">4. Nobody touches anything.</span>
+<span class="r">   The controller rolled the change back, and wrote down why:</span>
+<span class="y">   "At step shadow: 62.5 percentage points more calls would</span>
+<span class="y">    have been blocked than before, over the limit of 5."</span>
+
+<span class="o">Done in 3 seconds. No agent was blocked,</span>
+<span class="o">and the limit is still 5000.</span></div>
+      </div>
+
+      <div>
+        <div class="bigstat a-pop" style="--at:15s">
+          <b style="color:var(--bad)">60</b>
+          <span>of 96 ordinary calls the new rule<br>would have blocked</span>
+        </div>
+        <div class="bigstat a-pop" style="--at:19s">
+          <b style="color:var(--good)">0</b>
+          <span>agents actually blocked, because<br>it was still only watching</span>
+        </div>
+      </div>
+    </div>
+
+    <p class="lede a-up" style="--at:34s;font-size:29px">Caught while it was only watching, undone on its own,
+      <b>and nobody was paged</b>. Reproducible with one command.</p>
+  </div>
+</section>
+
+<!-- ========================= 8. what is real ========================= -->
+<section class="ch" data-dur="54">
+  <div class="wrap">
+    <div class="kicker a-in" style="--at:0.2s">Where it actually stands</div>
+    <h2 class="a-up" style="--at:0.45s">What is proven, and what is not.</h2>
+
+    <div class="board">
+      <div class="col a a-up" style="--at:4.5s">
+        <u>Proven on real processes</u>
+        <li>A too-strict rule rolled back at shadow with nobody acting</li>
+        <li>A blocked tool call showing up in <span class="mono">tg tail</span></li>
+        <li>The whole Lite stack from <span class="mono">docker compose up</span></li>
+        <li>A Microsoft Agent Framework agent running through the gateway</li>
+      </div>
+      <div class="col b a-up" style="--at:17s">
+        <u>Measured, but in a lab</u>
+        <li>10,000 SDK clients picking up a rule in 226 ms</li>
+        <li>24,287 connections held open by one relay</li>
+        <li>The judge's false alarm rate, on simulated traffic</li>
+        <li>Both models, on data we generated ourselves</li>
+      </div>
+      <div class="col c a-up" style="--at:28.5s">
+        <u>Still only a goal</u>
+        <li>100,000 connections. A design target, never run</li>
+        <li>A five minute quickstart. It takes 504 seconds cold</li>
+        <li>Anything on Azure. Terraform is plan-checked only</li>
+        <li>A real attack, and a real incident</li>
+      </div>
+    </div>
+
+    <p class="lede a-up" style="--at:42s">Every number here comes out of <span class="mono">bench/results</span>,
+      written by a command you can run. <b>Nothing in this video is an estimate.</b> The third column is there because
+      a system you cannot see the edges of is a system nobody should trust.</p>
+  </div>
+</section>
+
+<!-- ========================= 9. end card ========================= -->
+<section class="ch" data-dur="10">
+  <div class="mid"><div class="wrap">
+    <div class="logo a-pop" style="--at:0.3s"><i>H</i><b>Tollgate</b></div>
+    <p class="lede a-up" style="--at:1.1s;margin-top:26px">Change your AI agent rules without breaking anything.</p>
+    <div class="url a-in" style="--at:2s">github.com/Mohitlikestocode/Tollgate-AIAgentGuardrails</div>
+    <p class="tiny a-in" style="--at:2.6s;margin-top:18px">OPEN SOURCE &nbsp;&middot;&nbsp; APACHE 2.0 &nbsp;&middot;&nbsp; DOCKER COMPOSE UP</p>
+  </div></div>
+</section>
+
+</div></div>
+
+<nav id="rail"></nav>
+<div id="bar"><i></i></div>
+<div id="hint">
+  <span>&larr; &rarr; chapter</span><span>Space pause</span><span>R replay</span><span>A play all</span>
+  <span>F full screen</span><span>H hide this</span>
+</div>
+
+<script>
+/* ============================================================
+   The chapter engine.
+
+   Each chapter owns its own clock. Its animations do not exist while it is not live
+   (animation-name:none), so adding .live creates them fresh and they play from the top.
+   That is what makes a chapter replayable without reloading the page.
+   ============================================================ */
+const stage = document.getElementById('stage');
+const fit   = document.getElementById('fit');
+const rail  = document.getElementById('rail');
+const barIn = document.querySelector('#bar i');
+
+const chapters = [...document.querySelectorAll('.ch')];
+const DUR   = chapters.map(c => parseFloat(c.dataset.dur));
+const TITLE = ['Cold open','The problem','The idea','How you use it','System design',
+               'The decision','The models','Proof','Where it stands','End card'];
+const TOTAL = DUR.reduce((a, b) => a + b, 0);
+
+let cur = -1, t0 = 0, paused = false, heldAt = 0, playAll = false;
+
+const now = () => paused ? heldAt : (performance.now() - t0) / 1000;
+
+/* Scale the fixed 1920x1080 stage into whatever window this is, so a 1080p capture is pixel exact. */
+function size(){
+  const s = Math.min(fit.clientWidth / 1920, fit.clientHeight / 1080);
+  stage.style.transform = `translate(-50%,-50%) scale(${s})`;
+}
+addEventListener('resize', size); size();
+
+/* ---------- the rail ---------- */
+TITLE.forEach((name, i) => {
+  const b = document.createElement('button');
+  b.innerHTML = `<i>${String(i).padStart(2,'0')}</i>${name}`;
+  b.onclick = () => { playAll = false; go(i); };
+  rail.appendChild(b);
+});
+const railButtons = [...rail.children];
+
+function paintRail(){
+  railButtons.forEach((b, i) => b.classList.toggle('on', i === cur));
+}
+
+/* ---------- playing a chapter ---------- */
+function go(n){
+  n = Math.max(0, Math.min(chapters.length - 1, n));
+  chapters.forEach(c => c.classList.remove('live'));
+  cur = n;
+  void chapters[n].offsetWidth;          // reflow, so the new animations really are new
+  chapters[n].classList.add('live');
+  t0 = performance.now(); paused = false; heldAt = 0;
+  document.body.classList.remove('halt');
+  paintRail();
+  history.replaceState(null, '', '#' + n);
+}
+
+function pause(on){
+  if (on === paused) return;
+  if (on) { heldAt = now(); paused = true;  document.body.classList.add('halt'); }
+  else    { t0 = performance.now() - heldAt * 1000; paused = false; document.body.classList.remove('halt'); }
+}
+
+/* Park a chapter at a given second, for framing a shot before recording. */
+function hold(sec){
+  pause(false); go(cur < 0 ? 0 : cur);
+  t0 = performance.now() - sec * 1000;
+  document.getAnimations().forEach(a => { a.currentTime = sec * 1000; a.pause(); });
+  heldAt = sec; paused = true; document.body.classList.add('halt');
+}
+window.hold = hold;
+window.go = go;
+
+/* ---------- the clock ---------- */
+function frame(){
+  const t = now(), d = DUR[cur] || 1;
+  barIn.style.width = Math.min(1, t / d) * 100 + '%';
+  if (!paused && t >= d) {
+    if (playAll && cur < chapters.length - 1) go(cur + 1);
+    else { pause(true); heldAt = d; }     // hold the last frame, ready for a retake
+  }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+/* ---------- keys ---------- */
+addEventListener('keydown', e => {
+  const k = e.key.toLowerCase();
+  if (k === 'r') { go(cur); return; }
+  if (k === 'a') { playAll = true; go(0); return; }
+  if (k === 'f') { document.documentElement.requestFullscreen?.(); return; }
+  if (k === 'h') { document.body.classList.toggle('rec'); return; }
+  if (e.key === 'ArrowRight') { playAll = false; go(cur + 1); return; }
+  if (e.key === 'ArrowLeft')  { playAll = false; go(cur - 1); return; }
+  if (e.code === 'Space') { e.preventDefault(); pause(!paused); }
+});
+
+/* ---------- start ---------- */
+const fromHash = parseInt(location.hash.slice(1), 10);
+go(Number.isInteger(fromHash) ? fromHash : 0);
+console.log(`Tollgate walkthrough: ${chapters.length} chapters, ${Math.round(TOTAL)}s total.`,
+            `hold(seconds) parks the current chapter, go(n) jumps to one.`);
+</script>
+</body>
+</html>

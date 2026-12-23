@@ -61,4 +61,4 @@ of the `a-up`, `a-in`, `a-pop` or `a-wipe` classes.
 Scenes also carry `--dur`, which is how long they stay up before fading out. The scene fade is a single shared keyframe,
 so scenes of different lengths still fade in and out over the same proportion of their time.
 
-For the longer walkthrough, see [video-storyboard.md](video-storyboard.md).
+For the long-form narrated walkthrough, see [video-script.md](video-script.md).
