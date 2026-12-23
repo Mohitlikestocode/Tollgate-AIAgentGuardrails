@@ -62,7 +62,7 @@ export default function Login() {
             <button className="oidc" onClick={go}><GitHubMark />Continue with GitHub</button>
           </>)}
 
-          {(live || !live) && <div className="or"><span>or</span></div>}
+          {(!live || cfg) && <div className="or"><span>or</span></div>}
 
           {live ? (
             <form onSubmit={e => { e.preventDefault(); signInWithToken(); }}>

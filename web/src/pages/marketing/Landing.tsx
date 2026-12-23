@@ -2,6 +2,8 @@ import { Link } from 'react-router-dom';
 import { ArrowRight } from 'lucide-react';
 import { Laser } from '../../components/marketing/Laser';
 import { Headline, Eyebrow } from '../../components/marketing/Headline';
+import { ArchitectureSection } from '../../components/marketing/ArchitectureSection';
+import { CheapSection } from '../../components/marketing/CheapSection';
 import { LiveFlow } from '../../components/marketing/LiveFlow';
 import { PlayableRollout } from '../../components/marketing/PlayableRollout';
 import { EarlyAccess } from '../../components/marketing/EarlyAccess';
@@ -128,6 +130,10 @@ export default function Landing() {
           <LiveFlow />
           <p className="flow-note">Speaks MCP. Point the agent's server URL at the gateway and nothing else changes.</p>
         </section>
+
+        <ArchitectureSection />
+
+        <CheapSection />
 
         {/* INSIGHTS */}
         <section className="m-sec split" id="insights">

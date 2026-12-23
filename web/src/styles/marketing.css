@@ -198,3 +198,27 @@
 .lf-log .t-allow b{color:#0b7a4f}.lf-log .t-hold b{color:#8a5a00}.lf-log .t-block b{color:#b42318}
 @media (max-width:820px){.lf-chip{right:auto;left:50%;top:auto;bottom:-6px;transform:translate(-50%,0)}.lf-chip.go{animation:chipgov .8s ease-in forwards}@keyframes chipgov{0%{opacity:0;transform:translate(-50%,-20px)}25%{opacity:1}100%{opacity:1;transform:translate(-50%,40px)}}.out.lit{transform:none}}
 @media (prefers-reduced-motion:reduce){.lf-chip.go,.flow-wire.act i{animation:none}}
+
+/* Cost section */
+.cheap{margin-top:28px;border:1px solid var(--line);border-radius:18px;background:var(--panel);padding:28px}
+.cheap-cmp{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+.cheap-col{border:1px solid var(--line);border-radius:14px;padding:22px;display:flex;flex-direction:column;gap:16px;background:var(--paper)}.cheap-col.key{background:#0B0D12;border-color:#0B0D12;color:#F2F4F8}.cheap-col.key .step-tag{color:#ff9a72}.cheap-col.key p{color:#B6BDCC}.cheap-col p{margin:0;color:var(--mute);font-size:15.5px;line-height:1.5}
+.cheap-lines{display:flex;flex-direction:column;gap:12px}.cheap-lines>div{display:grid;grid-template-columns:96px 1fr;align-items:center;gap:12px;font-size:14px}.cheap-col.key .cheap-lines span{color:#C5CBD8}.cheap-lines span{color:var(--text-2)}
+.cheap-lines i{display:block;height:12px;border-radius:6px;background:#8FA0FF;width:0;transition:width 1.4s cubic-bezier(.3,.7,.2,1)}.cheap-lines i.on{width:var(--w)}.cheap-lines i.hot{background:#E8400C}.cheap-lines i.ok{background:#3DDC97}
+.cheap-note{margin:14px 0 0;font-size:13px;color:var(--mute)}
+.cheap-ways{margin-top:16px}.cheap-ways .mode h3{font-size:22px}
+.cheap-proof{margin-top:16px;border:1px solid var(--line);border-radius:18px;background:var(--panel);padding:24px 28px}.cheap-proof-h{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;font-size:17px}.cheap-proof-h span{font-size:12.5px;color:var(--mute)}.cheap-proof .widget-note{padding:14px 0 0}
+@media (max-width:760px){.cheap{padding:18px}.cheap-cmp{grid-template-columns:1fr}.cheap-lines>div{grid-template-columns:104px 1fr}}
+
+/* Architecture */
+.arch{margin-top:28px;border:1px solid var(--line);border-radius:18px;background:var(--panel);padding:20px 24px 24px}
+.arch-tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}.arch-tabs button{display:flex;gap:10px;align-items:center;height:40px;padding:0 16px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--text-2);font-size:15px;font-weight:600;cursor:pointer;font-family:inherit}.arch-tabs button span{font-size:12px;color:var(--mute)}.arch-tabs button.on{background:var(--ink);color:#fff;border-color:var(--ink)}.arch-tabs button.on span{color:#aeb7cc}
+.arch-svg{width:100%;height:auto;display:block;color:#566073}
+.arch-n rect{fill:var(--paper);stroke:var(--line);stroke-width:1.5;transition:fill .4s,stroke .4s}.arch-n .t{font-size:16px;font-weight:700;fill:var(--text);font-family:inherit}.arch-n .s{font-size:12.5px;fill:#566073;font-family:inherit}.arch-n .l{font-size:11px;fill:#566073;font-family:var(--font-mono);letter-spacing:.06em}
+.arch-n{opacity:.55;transition:opacity .4s}.arch-n.hot{opacity:1}.arch-n.hot rect{fill:#0B0D12;stroke:#0B0D12}.arch-n.hot .t{fill:#F2F4F8}.arch-n.hot .s{fill:#B6BDCC}.arch-n.hot .l{fill:#8FA0FF}
+.arch-e{fill:none;stroke-width:2}.arch-e.base{stroke:#c9ced8;opacity:.7}.arch-e.hot{stroke:var(--gate-text);color:var(--gate-text);stroke-dasharray:6 6;animation:archdash 1s linear infinite}@keyframes archdash{to{stroke-dashoffset:-24}}
+.arch-cap{margin:14px 0 0;font-size:17px;line-height:1.55;color:var(--text);max-width:860px;animation:lrin .5s ease both}
+.arch-pieces{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;margin-top:16px}.arch-pieces>div{border-top:1px solid var(--ink);padding-top:12px;display:flex;flex-direction:column;gap:4px}.arch-pieces b{font-size:13px;color:var(--gate-text);letter-spacing:.04em}.arch-pieces span{font-weight:700;font-size:16px}.arch-pieces p{margin:0;color:var(--mute);font-size:15px;line-height:1.45}
+.arch-foot{padding:14px 0 0}
+@media (max-width:760px){.arch{padding:14px}.arch-svg{display:none}.arch-cap{margin-top:6px}}
+@media (prefers-reduced-motion:reduce){.arch-e.hot{animation:none}}
