@@ -1,0 +1,376 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tollgate: sixty seconds</title>
+<!--
+  A sixty second advert for Tollgate that plays itself.
+
+  Open the file in Chrome, press F for full screen, and record the window. It starts on load and runs once.
+  Press R to replay, Space to pause and resume, and the arrow keys to step a scene at a time while you set up a shot.
+  The stage is a fixed 1920x1080 and scales to whatever window it is in, so a 1080p capture is pixel exact.
+
+  Every number on screen comes from bench/results in this repo. Nothing here is estimated.
+-->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+@property --n { syntax: '<integer>'; initial-value: 0; inherits: false; }
+
+:root{
+  --ink:#0b0d12; --night:#06070c;
+  --paper:#f2f4f8; --mute:#8d97ab; --dim:#5b6475;
+  --accent:#8fa0ff; --beam:#3847ff;
+  --live:#ff7a4a; --gate:#e8400c;
+  --good:#3ddc97; --warn:#f5b94a; --bad:#ff6b5e;
+  --line:#222736;
+  --d:'Schibsted Grotesk',system-ui,sans-serif;
+  --m:'JetBrains Mono',ui-monospace,monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:#000;overflow:hidden}
+body{display:grid;place-items:center;font-family:var(--d);color:var(--paper)}
+
+/* The stage is always 1920x1080 and is scaled to fit, so a recording is frame exact. */
+/* Absolute centring, not grid centring: a grid item wider than its area gets shifted to the start in Chrome. */
+#fit{position:fixed;inset:0;overflow:hidden}
+#stage{
+  position:absolute;left:50%;top:50%;transform-origin:50% 50%;
+  width:1920px;height:1080px;
+  background:radial-gradient(1200px 700px at 50% -10%, #11141f 0%, var(--night) 62%);
+  overflow:hidden;
+}
+#stage::after{ /* film grain, keeps large flat areas from banding on video */
+  content:"";position:absolute;inset:0;pointer-events:none;opacity:.035;mix-blend-mode:overlay;
+  background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3'/></filter><rect width='160' height='160' filter='url(%23n)'/></svg>");
+}
+
+.scene{position:absolute;inset:0;display:grid;place-items:center;opacity:0;will-change:opacity}
+.wrap{width:1360px}
+
+/* Every animated thing starts at an absolute time on the one timeline, set with --at.
+   Matching on the inline property rather than a class means a new element only needs --at to join the timeline. */
+[style*="--at"]{animation-delay:var(--at);animation-fill-mode:both;animation-timing-function:cubic-bezier(.2,.75,.25,1)}
+.scene{animation-name:sc;animation-duration:var(--dur);animation-timing-function:linear}
+@keyframes sc{0%{opacity:0}3%{opacity:1}94%{opacity:1}100%{opacity:0}}
+
+.a-up{animation-name:up;animation-duration:.85s}
+@keyframes up{from{opacity:0;transform:translateY(26px)}to{opacity:1;transform:none}}
+.a-in{animation-name:fin;animation-duration:.7s}
+@keyframes fin{from{opacity:0}to{opacity:1}}
+.a-pop{animation-name:pop;animation-duration:.7s}
+@keyframes pop{from{opacity:0;transform:scale(.9)}to{opacity:1;transform:none}}
+.a-wipe{animation-name:wipe;animation-duration:1s}
+@keyframes wipe{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}
+.a-out{animation-name:fout;animation-duration:.5s}
+@keyframes fout{from{opacity:1}to{opacity:0}}
+
+/* type */
+.kicker{font-family:var(--m);font-size:19px;letter-spacing:.34em;text-transform:uppercase;color:var(--gate);margin-bottom:26px}
+h1{font-size:104px;line-height:1.02;letter-spacing:-.035em;font-weight:800}
+h2{font-size:72px;line-height:1.08;letter-spacing:-.03em;font-weight:700}
+.lede{font-size:34px;line-height:1.42;color:#b6bdcc;max-width:1020px;margin-top:28px;font-weight:400}
+.dimmed{color:var(--dim)}
+.mono{font-family:var(--m)}
+
+/* ---------- 1. cold open ---------- */
+.phone{width:860px;background:#12151f;border:1px solid var(--line);border-radius:26px;padding:34px 36px 38px;box-shadow:0 50px 120px -40px #000}
+.phone .day{font-family:var(--m);font-size:15px;color:var(--dim);text-align:center;margin-bottom:26px;letter-spacing:.14em}
+.bub{background:#1b2030;border-radius:20px 20px 20px 6px;padding:24px 28px;font-size:31px;line-height:1.45;display:inline-block;max-width:720px}
+.pnum{position:relative;display:inline-block;font-family:var(--m);color:#fff}
+.pnum .raw{animation-name:fout;animation-duration:.25s}
+.pnum .red{position:absolute;left:0;top:0;white-space:nowrap;letter-spacing:.06em;color:var(--good);animation-name:fin;animation-duration:.3s}
+.sweep{position:absolute;inset:-6px -12px;border-radius:8px;background:linear-gradient(90deg,transparent,rgba(61,220,151,.42),transparent);animation-name:sweep;animation-duration:.85s;opacity:0}
+@keyframes sweep{0%{opacity:0;transform:translateX(-110%)}25%{opacity:1}100%{opacity:0;transform:translateX(110%)}}
+.ruletag{display:inline-flex;align-items:center;gap:12px;margin-top:30px;padding:11px 20px;border-radius:999px;background:rgba(61,220,151,.1);border:1px solid rgba(61,220,151,.3);font-size:20px;color:var(--good);font-family:var(--m)}
+.ruletag i{width:9px;height:9px;border-radius:50%;background:var(--good);display:block}
+
+/* ---------- 2. problem ---------- */
+.lines{display:flex;flex-direction:column;gap:18px}
+.lines b{font-size:76px;letter-spacing:-.03em;font-weight:700;line-height:1.1}
+.strike{color:var(--bad)}
+
+/* ---------- 3. ladder ---------- */
+.ladder{display:flex;gap:16px;margin-top:62px}
+.rung{flex:1;height:96px;border-radius:16px;border:1px solid var(--line);background:#101420;display:grid;place-items:center;font-size:27px;font-weight:600;color:var(--dim);position:relative;overflow:hidden}
+.rung.lit{animation-name:lit;animation-duration:.5s}
+@keyframes lit{from{background:#101420;color:var(--dim);border-color:var(--line)}
+  to{background:linear-gradient(180deg,#2b36c9,#1f2899);color:#fff;border-color:#4450ff;box-shadow:0 0 44px -8px rgba(56,71,255,.75)}}
+
+/* ---------- 4. the rollout ---------- */
+.panel{background:#0f121b;border:1px solid var(--line);border-radius:22px;overflow:hidden;box-shadow:0 60px 140px -50px #000}
+.ph{display:flex;align-items:center;justify-content:space-between;padding:22px 30px;border-bottom:1px solid var(--line)}
+.ph b{font-size:26px;font-weight:600}
+.chip{font-family:var(--m);font-size:17px;padding:7px 15px;border-radius:999px;background:rgba(255,122,74,.14);color:var(--live);border:1px solid rgba(255,122,74,.3)}
+.chip.red{background:rgba(255,107,94,.16);color:var(--bad);border-color:rgba(255,107,94,.4)}
+.pb{display:grid;grid-template-columns:1fr 1fr;gap:0}
+.pcell{padding:30px}.pcell+.pcell{border-left:1px solid var(--line)}
+.pcell h3{font-size:16px;font-family:var(--m);letter-spacing:.16em;text-transform:uppercase;color:var(--dim);font-weight:500;margin-bottom:22px}
+
+.field{display:grid;grid-template-columns:repeat(28,1fr);gap:9px}
+.field i{width:11px;height:11px;border-radius:50%;background:#2b3142;display:block}
+.field i.on{animation-name:dot;animation-duration:.45s}
+@keyframes dot{from{background:#2b3142;box-shadow:none}to{background:var(--beam);box-shadow:0 0 12px rgba(56,71,255,.9)}}
+.field.drain i{animation-name:undot;animation-duration:.6s}
+@keyframes undot{from{background:var(--beam)}to{background:#2b3142;box-shadow:none}}
+
+.g{margin-bottom:24px}
+.g-h{display:flex;justify-content:space-between;align-items:baseline;font-size:21px;margin-bottom:11px}
+.g-h i{font-family:var(--m);font-style:normal;color:var(--good)}
+.g-t{height:11px;border-radius:7px;background:#1c2130;position:relative;overflow:hidden}
+.g-t u{position:absolute;inset:0 auto 0 0;border-radius:7px;background:var(--good);width:0;text-decoration:none;animation-name:grow;animation-duration:1.5s}
+@keyframes grow{to{width:var(--w)}}
+.g.fail .g-h i{color:var(--bad)}
+.g.fail .g-t u{animation-name:growbad;animation-duration:1.4s}
+@keyframes growbad{0%{width:0;background:var(--good)}55%{background:var(--good)}100%{width:var(--w);background:var(--bad)}}
+.g-lim{position:absolute;top:-5px;bottom:-5px;width:2px;background:#5b6475;left:var(--lim)}
+
+.stamp{position:absolute;left:50%;top:63%;transform:translate(-50%,-50%) rotate(-7deg);
+  border:6px solid var(--bad);color:var(--bad);font-size:72px;font-weight:800;letter-spacing:.06em;
+  padding:18px 42px;border-radius:14px;background:rgba(10,12,18,.84);text-transform:uppercase;
+  animation-name:stamp;animation-duration:.55s;backdrop-filter:blur(3px)}
+@keyframes stamp{0%{opacity:0;transform:translate(-50%,-50%) rotate(-7deg) scale(1.9)}70%{opacity:1}100%{opacity:1;transform:translate(-50%,-50%) rotate(-7deg) scale(1)}}
+
+.cap{position:absolute;left:0;right:0;bottom:86px;text-align:center;font-size:33px;color:#c5cbd8}
+.cap b{color:#fff;font-weight:600}
+
+/* ---------- 5. architecture ---------- */
+/* Flex, not grid, so the seven boxes fall 4 then 3 with the short row centred. */
+.arch{display:flex;flex-wrap:wrap;justify-content:center;gap:22px;margin-top:56px}
+.node{flex:0 0 310px;border:1px solid var(--line);background:#0f121b;border-radius:16px;padding:24px 26px;position:relative}
+.node b{display:block;font-size:26px;margin-bottom:5px}
+.node span{font-size:18px;color:var(--dim)}
+.node u{position:absolute;top:18px;right:20px;font-family:var(--m);font-size:14px;color:var(--accent);text-decoration:none;letter-spacing:.08em}
+.node.lit{animation-name:nlit;animation-duration:.5s}
+@keyframes nlit{to{background:#171d31;border-color:#39446b;box-shadow:0 0 40px -12px rgba(143,160,255,.6)}}
+
+/* ---------- 6. proof ---------- */
+.nums{display:grid;grid-template-columns:repeat(3,1fr);gap:40px;margin-top:56px}
+.num b{display:block;font-size:104px;font-weight:800;letter-spacing:-.045em;line-height:1;font-family:var(--m)}
+.num span{display:block;font-size:23px;color:#b6bdcc;margin-top:18px;line-height:1.4}
+.num hr{border:0;border-top:2px solid var(--gate);width:62px;margin-bottom:26px}
+
+/* ---------- 7. end ---------- */
+.mark{display:flex;align-items:center;gap:26px;justify-content:center}
+.mark svg{width:88px;height:88px}
+.mark b{font-size:92px;letter-spacing:-.035em;font-weight:800}
+.repo{font-family:var(--m);font-size:30px;color:var(--accent);margin-top:38px}
+.lic{font-size:23px;color:var(--dim);margin-top:18px;font-family:var(--m);letter-spacing:.1em}
+
+/* progress + help, both hidden while recording */
+#bar{position:absolute;left:0;bottom:0;height:3px;background:var(--gate);width:0;z-index:5}
+#help{position:fixed;right:18px;bottom:16px;font-family:var(--m);font-size:12px;color:#3a4152;z-index:6}
+body.rec #help{display:none} body.rec #bar{display:none}
+</style>
+</head>
+<body>
+<div id="fit"><div id="stage">
+
+  <!-- 1. cold open  0.0 - 7.0 -->
+  <section class="scene" style="--at:0s;--dur:7s">
+    <div class="wrap" style="display:grid;place-items:center">
+      <div class="phone">
+        <div class="day">TODAY</div>
+        <div class="bub a-up" style="--at:.5s">
+          Sure, you can reach Dana on
+          <span class="pnum">
+            <span class="raw" style="--at:3.5s">+1 415 555 0142</span>
+            <span class="red" style="--at:3.6s">&bull;&bull;&bull; &bull;&bull;&bull; &bull;&bull;&bull;&bull;</span>
+            <span class="sweep" style="--at:3.4s"></span>
+          </span>
+        </div>
+        <div class="ruletag a-up" style="--at:4.3s"><i></i>hide-phone-numbers v14 &nbsp;&bull;&nbsp; live on 10,000 agents</div>
+      </div>
+      <div class="cap a-up" style="--at:5.2s"><b>One rule.</b> Every agent. At once.</div>
+    </div>
+  </section>
+
+  <!-- 2. the problem  7.0 - 15.5 -->
+  <section class="scene" style="--at:7s;--dur:8.5s">
+    <div class="wrap">
+      <div class="kicker a-in" style="--at:7.3s">The stakes</div>
+      <div class="lines">
+        <b class="a-up" style="--at:7.6s">Your agents send email.</b>
+        <b class="a-up" style="--at:8.2s">Issue refunds.</b>
+        <b class="a-up" style="--at:8.8s">Read customer records.</b>
+      </div>
+      <p class="lede a-up" style="--at:10.2s">A rule sits in front of every one of those calls. Those rules change every week.</p>
+      <p class="lede a-up strike" style="--at:12.2s" role="note">Get one wrong and every agent breaks at the same moment.</p>
+    </div>
+  </section>
+
+  <!-- 3. the idea  15.5 - 24.0 -->
+  <section class="scene" style="--at:15.5s;--dur:8.5s">
+    <div class="wrap" style="text-align:center">
+      <h1 class="a-up" style="--at:15.9s">Ship agent guardrails<br>the way you ship code.</h1>
+      <p class="lede a-up" style="--at:17.6s;margin:30px auto 0;text-align:center">Test the change quietly on real traffic. Widen it a step at a time. Undo it automatically if a check goes over.</p>
+      <div class="ladder">
+        <div class="rung lit" style="--at:19.4s">Test quietly</div>
+        <div class="rung lit" style="--at:19.9s">1%</div>
+        <div class="rung lit" style="--at:20.4s">5%</div>
+        <div class="rung lit" style="--at:20.9s">25%</div>
+        <div class="rung lit" style="--at:21.4s">100%</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4. the rollout in motion  24.0 - 39.5 -->
+  <section class="scene" style="--at:24s;--dur:15.5s">
+    <div class="wrap" style="position:relative">
+      <div class="panel a-pop" style="--at:24.3s">
+        <div class="ph">
+          <b>Stricter filter for prompt attacks</b>
+          <span class="chip a-in" style="--at:24.6s">Live on 5%</span>
+        </div>
+        <div class="pb">
+          <div class="pcell">
+            <h3>Your agents</h3>
+            <div class="field" id="field"></div>
+          </div>
+          <div class="pcell">
+            <h3>Checks before each step</h3>
+            <div class="g">
+              <div class="g-h"><span>Customers wrongly blocked</span><i class="a-in" style="--at:30.2s">2.1%</i></div>
+              <div class="g-t"><u style="--w:92%;--at:28.6s"></u><span class="g-lim" style="--lim:66%"></span></div>
+            </div>
+            <div class="g fail">
+              <div class="g-h"><span>Extra requests blocked</span><i class="a-in" style="--at:30.4s">3.4 pt</i></div>
+              <div class="g-t"><u style="--w:97%;--at:28.9s"></u><span class="g-lim" style="--lim:62%"></span></div>
+            </div>
+            <div class="g">
+              <div class="g-h"><span>Slowdown added</span><i class="a-in" style="--at:30.6s">1.9 ms</i></div>
+              <div class="g-t"><u style="--w:38%;--at:29.2s"></u><span class="g-lim" style="--lim:66%"></span></div>
+            </div>
+            <div class="g">
+              <div class="g-h"><span>Policy errors</span><i class="a-in" style="--at:30.8s">0.02%</i></div>
+              <div class="g-t"><u style="--w:20%;--at:29.5s"></u><span class="g-lim" style="--lim:66%"></span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="stamp" style="--at:32.2s">Rolled back</div>
+      <div class="cap a-up" style="--at:33.6s;bottom:-110px">One check went over its limit. The controller put the old rule back on every agent. <b>Nobody was paged.</b></div>
+    </div>
+  </section>
+
+  <!-- 5. architecture  39.5 - 48.0 -->
+  <section class="scene" style="--at:39.5s;--dur:8.5s">
+    <div class="wrap">
+      <div class="kicker a-in" style="--at:39.8s">How it is built</div>
+      <h2 class="a-up" style="--at:40s">Seven small services.<br><span class="dimmed">One clear path through them.</span></h2>
+      <div class="arch">
+        <div class="node lit" style="--at:41.5s"><u>C#</u><b>policy-api</b><span>Rules, rollouts, audit</span></div>
+        <div class="node lit" style="--at:41.9s"><u>Go</u><b>compiler</b><span>Checks and signs it</span></div>
+        <div class="node lit" style="--at:42.3s"><u>Go</u><b>relay</b><span>Pushes to every gateway</span></div>
+        <div class="node lit" style="--at:42.7s"><u>Go</u><b>gateway</b><span>The checkpoint, speaks MCP</span></div>
+        <div class="node lit" style="--at:43.1s"><u>C#</u><b>controller</b><span>Moves it on, or undoes it</span></div>
+        <div class="node lit" style="--at:43.5s"><u>Go</u><b>canary-judge</b><span>Is the new rule worse?</span></div>
+        <div class="node lit" style="--at:43.9s"><u>PY</u><b>classifier</b><span>Spots prompt attacks</span></div>
+      </div>
+      <p class="lede a-up" style="--at:45.2s;font-size:29px">Checks run next to the agent, never on our server. Server cost follows how often you change a rule, not how many calls your agents make.</p>
+    </div>
+  </section>
+
+  <!-- 6. proof  48.0 - 55.5 -->
+  <section class="scene" style="--at:48s;--dur:7.5s">
+    <div class="wrap">
+      <div class="kicker a-in" style="--at:48.3s">Measured on one machine, one run each</div>
+      <h2 class="a-up" style="--at:48.5s">Not claims. Runs.</h2>
+      <div class="nums">
+        <div class="num a-up" style="--at:49.6s"><hr><b data-to="10000" data-dur="1.4">0</b><span>SDK clients picked up a new rule in <b style="font-size:23px;display:inline">226 ms</b> or less, each checking the signature</span></div>
+        <div class="num a-up" style="--at:50.2s"><hr><b data-to="24287" data-dur="1.4">0</b><span>connections held open by a single relay in a 25,000 attempt run</span></div>
+        <div class="num a-up" style="--at:50.8s"><hr><b data-to="60" data-dur="1.4">0</b><span>of 96 risky calls caught while the rule was still only watching, then rolled back in 3 seconds</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 7. end card  55.5 - 60.0 -->
+  <section class="scene" style="--at:55.5s;--dur:4.5s">
+    <div class="wrap" style="text-align:center">
+      <div class="mark a-pop" style="--at:55.8s">
+        <svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#E8400C"/><path d="M9 9v14M23 9v14M9 16h14" stroke="#fff" stroke-width="3.4" stroke-linecap="round"/></svg>
+        <b>Tollgate</b>
+      </div>
+      <p class="lede a-up" style="--at:56.4s;margin:28px auto 0;text-align:center;font-size:36px">Change your AI agent rules without breaking anything.</p>
+      <div class="repo a-in" style="--at:57.2s">github.com/Mohitlikestocode/Tollgate-AIAgentGuardrails</div>
+      <div class="lic a-in" style="--at:57.7s">OPEN SOURCE &nbsp;&bull;&nbsp; APACHE 2.0 &nbsp;&bull;&nbsp; DOCKER COMPOSE UP</div>
+    </div>
+  </section>
+
+  <div id="bar"></div>
+</div></div>
+<div id="help">R replay &nbsp; Space pause &nbsp; F full screen &nbsp; H hide this</div>
+
+<script>
+const TOTAL = 60;
+const stage = document.getElementById('stage'), fit = document.getElementById('fit'), bar = document.getElementById('bar');
+let t0 = performance.now(), paused = false, pausedAt = 0;
+const jobs = [], tweens = [];
+
+/* Scale the fixed 1920x1080 stage into whatever window this is, so a 1080p capture is pixel exact. */
+function size(){
+  const s = Math.min(fit.clientWidth / 1920, fit.clientHeight / 1080);
+  stage.style.transform = `translate(-50%,-50%) scale(${s})`;
+}
+addEventListener('resize', size); size();
+
+/* The dot field fills to 5% of 10,000 agents, then drains when the rollback lands. */
+const field = document.getElementById('field'), N = 28 * 9;
+for (let i = 0; i < N; i++) field.appendChild(document.createElement('i'));
+[...field.children].forEach((d, i) => {
+  if (i < Math.round(N * 0.05)) { d.className = 'on'; d.style.setProperty('--at', (26.4 + i * 0.07) + 's'); }
+});
+setTimeoutOnTimeline(32.4, () => {
+  field.classList.add('drain');
+  [...field.children].forEach((d, i) => { if (d.className.includes('on')) d.style.setProperty('--at', (i * 0.004) + 's'); });
+});
+
+/* Counters. CSS counters cannot put separators in, so these run on the same clock in script. */
+const fmt = new Intl.NumberFormat('en-US');
+document.querySelectorAll('[data-to]').forEach(el => {
+  const to = +el.dataset.to, dur = +el.dataset.dur;
+  const start = parseFloat(el.closest('.num').style.getPropertyValue('--at'));
+  tween(start, dur, p => { el.textContent = fmt.format(Math.round(to * (1 - Math.pow(1 - p, 3)))); });
+});
+
+/* One clock drives the script-side pieces so they stay in step with the CSS timeline. */
+function setTimeoutOnTimeline(at, fn){ jobs.push({ at, fn, done: false }); }
+function tween(at, dur, fn){ tweens.push({ at, dur, fn }); }
+function now(){ return paused ? pausedAt : (performance.now() - t0) / 1000; }
+function frame(){
+  const t = now();
+  bar.style.width = Math.min(100, (t / TOTAL) * 100) + '%';
+  for (const j of jobs) if (!j.done && t >= j.at) { j.done = true; j.fn(); }
+  for (const w of tweens) { const p = Math.max(0, Math.min(1, (t - w.at) / w.dur)); w.fn(p); }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+/* Jump the whole timeline, CSS animations included, so a scene can be framed before recording. */
+const SCENES = [...document.querySelectorAll('.scene')].map(s => parseFloat(s.style.getPropertyValue('--at')));
+function seek(t){
+  t = Math.max(0, Math.min(TOTAL, t));
+  t0 = performance.now() - t * 1000;
+  if (paused) pausedAt = t;
+  document.getAnimations().forEach(a => { a.currentTime = t * 1000; });
+  for (const j of jobs) j.done = t >= j.at;      // past jobs count as run, future ones get to fire again
+  if (t < 32.4) field.classList.remove('drain');
+}
+addEventListener('keydown', e => {
+  const k = e.key.toLowerCase();
+  if (k === 'r') location.reload();
+  if (k === 'f') document.documentElement.requestFullscreen?.();
+  if (k === 'h') document.body.classList.toggle('rec');
+  if (e.key === 'ArrowRight') seek(SCENES.find(s => s > now() + .05) ?? TOTAL);
+  if (e.key === 'ArrowLeft') seek([...SCENES].reverse().find(s => s < now() - .05) ?? 0);
+  if (e.code === 'Space') {
+    e.preventDefault();
+    if (paused) { t0 = performance.now() - pausedAt * 1000; paused = false; document.getAnimations().forEach(a => a.play()); }
+    else { pausedAt = now(); paused = true; document.getAnimations().forEach(a => a.pause()); }
+  }
+});
+window.seek = seek;   // also handy from the console while cutting the longer video
+</script>
+</body>
+</html>

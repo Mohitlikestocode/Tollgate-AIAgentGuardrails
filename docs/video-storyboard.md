@@ -1,5 +1,8 @@
 # Tollgate video storyboard
 
+For the sixty second version, which is already built and plays itself, see
+[promo.md](promo.md). This page is the plan for the longer walkthrough.
+
 Target length: 4 to 5 minutes, you narrate. Record the screens first, then lay the animation and your voice over them.
 Every number here comes from `bench/results/`. Say "on one machine, one run" each time you use one.
 
