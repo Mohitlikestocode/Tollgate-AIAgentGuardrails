@@ -35,21 +35,27 @@ tenant.
 
 ### Home: what is rolling out and what needs a look
 
-<img src="docs/images/console-home-v2.png" alt="Console home with decision counts, running rollouts and recent activity" width="900">
+<img src="docs/images/console-home-v3.png" alt="Console home with decision counts, running rollouts and recent activity" width="900">
 
 ### A rollout: how far it has gone, and the checks before each step
 
-<img src="docs/images/console-rollout-v2.png" alt="A rollout on a quarter of agents with its health checks" width="900">
+<img src="docs/images/console-rollout-v3.png" alt="A rollout on a quarter of agents with its health checks" width="900">
 
 <sub>Example data. Today the real checks cover blocked calls and slower checks. "Wrongly blocked" and "errors" have no data source yet, so they wait.</sub>
 
+### Every change, and how it went
+
+<img src="docs/images/console-rollouts-list-v3.png" alt="Finished rollouts, ten done and two rolled back, each with its check readings" width="900">
+
+<sub>The Checks column sizes one bar per check by how close it came to its limit. A change that went over shows red and reads "over the limit": the controller undid those two before they widened.</sub>
+
 ### Rules: every rule is versioned
 
-<img src="docs/images/console-rules-v2.png" alt="List of rules with their live versions and how often they fired" width="900">
+<img src="docs/images/console-rules-v3.png" alt="List of rules with their live versions and how often they fired" width="900">
 
 ### Insights: which change caused the problem
 
-<img src="docs/images/console-insights-v2.png" alt="An incident with its most likely cause" width="900">
+<img src="docs/images/console-insights-v3.png" alt="An incident with its most likely cause ranked at 74 percent" width="900">
 
 ## What makes this different
 
